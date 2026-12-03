@@ -96,7 +96,11 @@ async function route(msg, sender) {
 
   if (type === 'FHL_GET_USER') {
     const k = await loadKeys()
-    return { username: (k && k.username) || null, hasActive: Boolean(k && k.active) }
+    return {
+      username: (k && k.username) || null,
+      hasPosting: Boolean(k && k.posting),
+      hasActive: Boolean(k && k.active),
+    }
   }
 
   if (type === 'FHL_IMPORT') {

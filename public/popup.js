@@ -1,49 +1,57 @@
-// Fire Hive Login — popup logic
+// Fire Hive Login — popup logic (status + saved-accounts confirmation).
 const $ = (id) => document.getElementById(id)
 const send = (msg) => chrome.runtime.sendMessage(msg)
 
-function show(state) {
-  $('has-keys').classList.toggle('hidden', !state)
-  $('no-keys').classList.toggle('hidden', state)
-}
-
 async function refresh() {
   const res = await send({ type: 'FHL_GET_USER' })
+  const empty = $('no-keys')
+  const saved = $('saved')
   if (res && res.success && res.username) {
-    show(true)
+    empty.classList.add('hidden')
+    saved.classList.remove('hidden')
     $('st-user').textContent = '@' + res.username
-    $('st-keys').textContent = res.hasActive
-      ? 'posting + active keys on this device'
-      : 'posting key only (add the active key for full activities)'
+    const roles = []
+    if (res.hasPosting) roles.push('posting')
+    if (res.hasActive) roles.push('active')
+    $('st-keys').textContent = roles.join(' + ') + ' key' + (roles.length > 1 ? 's' : '') + ' — saved on this device'
+    $('st-badges').innerHTML = ''
+    if (res.hasPosting) addBadge('POSTING', false)
+    if (res.hasActive) addBadge('ACTIVE', true)
+    if (!res.hasActive) {
+      const note = document.createElement('div')
+      note.className = 'hint'
+      note.textContent = 'Add the active key for transfers / power / Engine ops.'
+      $('st-badges').appendChild(note)
+    }
   } else {
-    show(false)
+    saved.classList.add('hidden')
+    empty.classList.remove('hidden')
   }
 }
 
-$('import-form').addEventListener('submit', async (e) => {
-  e.preventDefault()
-  $('err').textContent = ''
-  $('ok').textContent = ''
-  const username = $('in-user').value.trim().toLowerCase()
-  const posting = $('in-posting').value.trim()
-  const active = $('in-active').value.trim()
-  if (!/^[a-z0-9.-]{3,16}$/.test(username)) { $('err').textContent = 'Invalid username.'; return }
-  const res = await send({ type: 'FHL_IMPORT', username, posting, active })
-  if (res && res.success) {
-    $('in-posting').value = ''
-    $('in-active').value = ''
-    $('ok').textContent = 'Saved. Keys are encrypted and bound to this browser profile.'
-    refresh()
-  } else {
-    $('err').textContent = (res && res.message) || 'Import failed.'
-  }
-})
+function addBadge(text, isActive) {
+  const b = document.createElement('span')
+  b.className = 'badge' + (isActive ? ' active' : '')
+  b.textContent = text
+  $('st-badges').appendChild(b)
+}
+
+function openImport() {
+  chrome.windows.create({
+    url: chrome.runtime.getURL('public/import.html'),
+    type: 'popup', width: 420, height: 540, focused: true,
+  })
+}
+$('btn-open-import-1').addEventListener('click', openImport)
+$('btn-open-import-2').addEventListener('click', openImport)
 
 $('btn-clear').addEventListener('click', async () => {
   if (!confirm('Remove all keys from this browser? You can import again anytime.')) return
   await send({ type: 'FHL_CLEAR' })
-  $('ok').textContent = 'Keys wiped.'
   refresh()
 })
+
+// Re-check when the popup regains focus (e.g. after the import window closes).
+window.addEventListener('focus', refresh)
 
 refresh()
