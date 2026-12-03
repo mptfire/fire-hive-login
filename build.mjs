@@ -18,7 +18,7 @@ const COMMON = {
   short_name: 'FireHive',
   version: pkg.version,
   description: pkg.description,
-  permissions: ['storage', 'windows'],
+  permissions: ['storage', 'windows', 'tabs'],
   minimum_chrome_version: '102',
   action: { default_popup: 'public/popup.html', default_title: 'Fire Hive Login' },
   // classic service worker — importScripts() is required for the hive-tx bundle

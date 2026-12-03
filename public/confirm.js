@@ -5,8 +5,10 @@ document.getElementById('reason').textContent = q.get('reason') || 'This operati
 document.getElementById('op').textContent = q.get('op') || ''
 
 async function respond(approved) {
-  const win = await chrome.windows.getCurrent()
-  await chrome.runtime.sendMessage({ type: 'FHL_CONFIRM_RESULT', windowId: win.id, approved })
+  // Ask the worker which window this page lives in — robust across browsers.
+  const w = await chrome.runtime.sendMessage({ type: 'FHL_GET_WINDOW_ID' })
+  const windowId = (w && w.windowId) || (await chrome.windows.getCurrent()).id
+  await chrome.runtime.sendMessage({ type: 'FHL_CONFIRM_RESULT', windowId, approved })
   window.close()
 }
 

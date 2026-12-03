@@ -124,6 +124,19 @@ async function route(msg, sender) {
     return { cleared: true }
   }
 
+  // Open the key-management screen as a NORMAL TAB (not a popup window) so it can
+  // never be dismissed by focus loss. Opened from the worker so it survives the
+  // toolbar popup closing.
+  if (type === 'FHL_OPEN_IMPORT') {
+    await chrome.tabs.create({ url: chrome.runtime.getURL('public/import.html'), active: true })
+    return { opened: true }
+  }
+
+  // Give the page a way to learn which window it is in (for confirm.js).
+  if (type === 'FHL_GET_WINDOW_ID') {
+    return { windowId: sender && sender.tab ? sender.tab.windowId : null }
+  }
+
   if (type === 'FHL_SIGN_BUFFER') {
     const { message, authority } = msg
     const keys = await loadKeys()

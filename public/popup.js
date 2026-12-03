@@ -37,10 +37,10 @@ function addBadge(text, isActive) {
 }
 
 function openImport() {
-  chrome.windows.create({
-    url: chrome.runtime.getURL('public/import.html'),
-    type: 'popup', width: 420, height: 540, focused: true,
-  })
+  // Ask the background worker to open the window. The popup may close the instant
+  // focus moves — doing this from the worker guarantees the window actually opens
+  // and then stays open independently of the popup's lifetime.
+  send({ type: 'FHL_OPEN_IMPORT' })
 }
 $('btn-open-import-1').addEventListener('click', openImport)
 $('btn-open-import-2').addEventListener('click', openImport)
