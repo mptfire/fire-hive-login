@@ -37,13 +37,35 @@ function addBadge(text, isActive) {
 }
 
 function openImport() {
-  // Ask the background worker to open the window. The popup may close the instant
-  // focus moves — doing this from the worker guarantees the window actually opens
-  // and then stays open independently of the popup's lifetime.
-  send({ type: 'FHL_OPEN_IMPORT' })
+  // Open directly from the popup — no round-trip through the worker that could be
+  // mid-startup when the toolbar popup first appears. The tab, once open, is independent
+  // of the popup's lifetime.
+  const url = chrome.runtime.getURL('public/import.html')
+  try {
+    chrome.tabs.create({ url, active: true }, () => {
+      if (chrome.runtime.lastError) send({ type: 'FHL_OPEN_IMPORT' })
+    })
+  } catch {
+    send({ type: 'FHL_OPEN_IMPORT' })
+  }
 }
 $('btn-open-import-1').addEventListener('click', openImport)
 $('btn-open-import-2').addEventListener('click', openImport)
+
+// Surface any runtime error visibly — never fail silently again.
+function reportError(e) {
+  const msg = e && e.message ? e.message : String(e)
+  let box = document.getElementById('popup-err')
+  if (!box) {
+    box = document.createElement('div')
+    box.id = 'popup-err'
+    box.style.cssText = 'color:#fca5a5;font-size:12px;margin-top:10px'
+    document.querySelector('main').appendChild(box)
+  }
+  box.textContent = 'Error: ' + msg
+}
+window.addEventListener('error', (e) => reportError(e.error || e.message))
+window.addEventListener('unhandledrejection', (e) => reportError(e.reason))
 
 $('btn-clear').addEventListener('click', async () => {
   if (!confirm('Remove all keys from this browser? You can import again anytime.')) return

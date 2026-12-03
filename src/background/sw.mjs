@@ -4,13 +4,9 @@
 import { classify, isAuthorityChange, requiredAuthority } from '../lib/policy.mjs'
 import { loadKeys, saveKeys, hasKeys, clearKeys, isWellFormedWif } from '../lib/vault.mjs'
 
-// hive-tx ships a prebuilt browser bundle exposing the `hiveTx` global (same artifact
-// Hive Keychain uses). Loaded via importScripts in the service worker; referenced as a
-// global. Not imported as an ESM module — its Node-flavored source pulls in node builtins.
-/* global hiveTx */
-const HIVE_CHAIN_ID = 'beeab0d0000000000000000000000000000000000000000000000000000000000'
 const RPC_NODES = ['https://api.hive.blog', 'https://api.deathwing.me', 'https://hive-api.arcange.eu']
 
+/* global hiveTx */
 function getTx() {
   if (typeof hiveTx === 'undefined') throw { code: 'TX_LIB_MISSING', message: 'hive-tx library not loaded' }
   return hiveTx
@@ -25,19 +21,17 @@ async function signBroadcast(op, wif) {
 }
 
 async function signBuffer(message, wif) {
-  const tx = getTx()
-  return tx.signMessage(message, wif)
+  return getTx().signMessage(message, wif)
 }
 
-const pendingConfirm = new Map()
-
-// Load the hive-tx browser bundle into the service worker global scope.
-// (Service workers support importScripts even with type: module.)
+// Load the hive-tx browser bundle into the worker global scope (classic worker).
 try {
   importScripts(chrome.runtime.getURL('vendor/hive-tx.min.js'))
 } catch (e) {
   console.error('[fhl] failed to load hive-tx', e)
 }
+
+const pendingConfirm = new Map()
 
 function askConfirm(op, reason) {
   return new Promise((resolve) => {
@@ -65,13 +59,9 @@ function askConfirm(op, reason) {
   })
 }
 
+// SINGLE message listener. Every message type is routed here — no second listener
+// competing for the channel.
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg && msg.type === 'FHL_CONFIRM_RESULT') {
-    const cb = pendingConfirm.get(msg.windowId)
-    if (cb) cb(Boolean(msg.approved))
-    return false
-  }
-
   ;(async () => {
     try {
       const reply = await route(msg, sender)
@@ -84,11 +74,26 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       })
     }
   })()
-  return true
+  return true // keep the message channel open for the async sendResponse
 })
 
 async function route(msg, sender) {
   const type = msg && msg.type
+
+  if (type === 'FHL_CONFIRM_RESULT') {
+    const cb = pendingConfirm.get(msg.windowId)
+    if (cb) cb(Boolean(msg.approved))
+    return { confirmed: true }
+  }
+
+  if (type === 'FHL_GET_WINDOW_ID') {
+    return { windowId: sender && sender.tab ? sender.tab.windowId : null }
+  }
+
+  if (type === 'FHL_OPEN_IMPORT') {
+    await chrome.tabs.create({ url: chrome.runtime.getURL('public/import.html'), active: true })
+    return { opened: true }
+  }
 
   if (type === 'FHL_HAS_KEYS') {
     return { hasKeys: await hasKeys() }
@@ -122,19 +127,6 @@ async function route(msg, sender) {
   if (type === 'FHL_CLEAR') {
     await clearKeys()
     return { cleared: true }
-  }
-
-  // Open the key-management screen as a NORMAL TAB (not a popup window) so it can
-  // never be dismissed by focus loss. Opened from the worker so it survives the
-  // toolbar popup closing.
-  if (type === 'FHL_OPEN_IMPORT') {
-    await chrome.tabs.create({ url: chrome.runtime.getURL('public/import.html'), active: true })
-    return { opened: true }
-  }
-
-  // Give the page a way to learn which window it is in (for confirm.js).
-  if (type === 'FHL_GET_WINDOW_ID') {
-    return { windowId: sender && sender.tab ? sender.tab.windowId : null }
   }
 
   if (type === 'FHL_SIGN_BUFFER') {
