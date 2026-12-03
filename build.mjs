@@ -70,7 +70,6 @@ const COMMON = {
 const TARGETS = {
   chromium: {
     ...COMMON,
-    permissions: ['storage', 'windows'],
     minimum_chrome_version: '111',
   },
   // Firefox MV3: event page. `importScripts` is unavailable there, so the vendor bundles
