@@ -86,7 +86,8 @@ function renderSites(origins) {
 
 async function refresh() {
   resetAllClearArms()
-  $('build-id').textContent = 'Created by @mypathtofire · build ' + (window.__FHL_BUILD_ID__ || 'dev')
+  const ver = String(window.__FHL_BUILD_ID__ || 'dev').split('+')[0]
+  $('build-id').textContent = 'Created by @mypathtofire · v' + ver
   const empty = $('no-keys')
   const saved = $('saved')
   const loggedOut = $('logged-out')

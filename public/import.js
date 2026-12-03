@@ -30,7 +30,7 @@ function busy(on) {
 
 async function loadCurrent({ preserveOk = false } = {}) {
   setEditable(false)
-  $('build-id').textContent = PAGE_BUILD || 'dev'
+  $('build-id').textContent = 'v' + String(PAGE_BUILD || 'dev').split('+')[0]
   $('cur-user').textContent = 'checking…'
   $('cur-keys').textContent = ''
   if (!preserveOk) {
