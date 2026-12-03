@@ -20,6 +20,7 @@ const REC_DATA = 'ciphertext'     // { iv: Uint8Array, ct: Uint8Array }
 const REC_LOGGED_OUT = 'loggedOut' // boolean: signing paused without wiping keys
 const LEGACY_WRAP = 'fhl_wrap_v1' // malformed chrome.storage.local entry from v0.1.3
 const LEGACY_DATA = 'fhl_vault_v1'
+const ALLOWED_ORIGINS_KEY = 'fhl_allowed_origins_v1'
 
 const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 
@@ -190,12 +191,70 @@ export async function loadKeys() {
   }
 }
 
-// Wipes IndexedDB AND the legacy chrome.storage entries (explicit reset only).
+// Wipes IndexedDB, legacy entries, AND connected site allowlist (explicit reset only).
 export async function clearKeys() {
   const run = async () => {
     const db = await openDb()
     try { await idbClear(db) } finally { db.close() }
-    try { await chrome.storage.local.remove([LEGACY_WRAP, LEGACY_DATA]) } catch {}
+    try { await chrome.storage.local.remove([LEGACY_WRAP, LEGACY_DATA, ALLOWED_ORIGINS_KEY]) } catch {}
+  }
+  const p = writeChain.then(run, run)
+  writeChain = p.catch(() => {})
+  return p
+}
+
+export function normalizeOrigin(raw) {
+  if (typeof raw !== 'string') return null
+  try {
+    const u = new URL(raw)
+    return u.protocol === 'https:' ? u.origin : null
+  } catch { return null }
+}
+
+export async function getAllowedOrigins() {
+  try {
+    const s = await chrome.storage.local.get([ALLOWED_ORIGINS_KEY])
+    const raw = Array.isArray(s[ALLOWED_ORIGINS_KEY]) ? s[ALLOWED_ORIGINS_KEY] : []
+    const uniq = new Set()
+    for (const item of raw) {
+      const o = normalizeOrigin(item)
+      if (o) uniq.add(o)
+    }
+    return Array.from(uniq).sort()
+  } catch { return [] }
+}
+
+export async function isOriginAllowed(origin) {
+  const norm = normalizeOrigin(origin)
+  if (!norm) return false
+  const list = await getAllowedOrigins()
+  return list.includes(norm)
+}
+
+export async function addAllowedOrigin(origin) {
+  const norm = normalizeOrigin(origin)
+  if (!norm) throw new VaultError('BAD_ORIGIN', 'only valid HTTPS origins can be connected')
+  const run = async () => {
+    const list = await getAllowedOrigins()
+    if (!list.includes(norm)) {
+      list.push(norm)
+      list.sort()
+      await chrome.storage.local.set({ [ALLOWED_ORIGINS_KEY]: list })
+    }
+    return list
+  }
+  const p = writeChain.then(run, run)
+  writeChain = p.catch(() => {})
+  return p
+}
+
+export async function removeAllowedOrigin(origin) {
+  const norm = normalizeOrigin(origin)
+  const run = async () => {
+    const list = await getAllowedOrigins()
+    const next = norm ? list.filter((o) => o !== norm) : list
+    await chrome.storage.local.set({ [ALLOWED_ORIGINS_KEY]: next })
+    return next
   }
   const p = writeChain.then(run, run)
   writeChain = p.catch(() => {})

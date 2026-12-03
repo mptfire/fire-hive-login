@@ -39,6 +39,20 @@ async function load() {
     document.getElementById('approve').disabled = true
     return
   }
+  const banner = document.getElementById('banner')
+  const art = document.getElementById('confirm-art')
+  const approve = document.getElementById('approve')
+  if (res.kind === 'connect') {
+    banner.textContent = 'Connect trusted site'
+    banner.classList.add('connect')
+    art.classList.add('hidden')
+    approve.textContent = res.approveLabel || 'Allow site'
+  } else {
+    banner.textContent = '⚠ Value leaves your account'
+    banner.classList.remove('connect')
+    art.classList.remove('hidden')
+    approve.textContent = res.approveLabel || 'Approve once'
+  }
   document.getElementById('origin').textContent = 'Requested by: ' + res.origin
   document.getElementById('reason').textContent = res.reason
   document.getElementById('title').textContent = res.summary.title

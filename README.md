@@ -7,10 +7,11 @@ Created by **@mypathtofire** · MIT License.
 ## Policy & Key Model
 
 - **Key scope:** Posting and active keys only. Owner and memo keys are refused on import (checked against on-chain account authorities and Base58Check checksums).
-- **Silent signing:** Reversible posting operations (`signBuffer` with posting key, `vote`, `comment`, `comment_options`, `delete_comment`, `claim_reward_balance`, posting-authority `custom_json`, metadata-only `account_update2`) and verified single-action self-only Hive-Engine `tokens.stake` (`to === your account`).
-- **One-click confirmation:** Transfers, savings deposits/withdrawals, power-ups/downs, delegations, market orders, witness/proposal governance, active `signBuffer`, active `custom_json` (including buys/sells/token transfers), multi-operation active `signTx`, and any unrecognized operation.
+- **Connected sites (per-origin opt-in):** The first time an HTTPS site requests a silent operation, Fire Hive Login asks once to **Connect site** (`Allow site`). Approved origins are stored locally in `chrome.storage.local` (`fhl_allowed_origins_v1`) and can be removed individually from the extension popup (or wiped on **Revoke**).
+- **Silent signing (for connected sites):** Reversible posting operations (`signBuffer` with posting key, `vote`, `comment`, `comment_options`, `delete_comment`, `claim_reward_balance`, posting-authority `custom_json`, metadata-only `account_update2`, posting `signTx`) and verified single-action self-only Hive-Engine `tokens.stake` (`to === your account`).
+- **One-click confirmation (always, even on connected sites):** Transfers, savings deposits/withdrawals, power-ups/downs, delegations, market orders, witness/proposal governance, active `signBuffer`, active `custom_json` (including buys/sells/token transfers), multi-operation active `signTx`, and any unrecognized operation.
 - **Hard-blocked:** Authority-changing and recovery operations (`account_update`/`account_update2` with authority/memo fields, `change_recovery_account`, `request_account_recovery`, `recover_account`, `reset_account`, `set_reset_account`, `create_claimed_account`, `decline_voting_rights`).
-- **Log out / Pause:** Temporarily pauses all signing without wiping your encrypted local vault; **Revoke** wipes all keys from the browser.
+- **Log out / Pause:** Temporarily pauses all signing without wiping your encrypted local vault or connected sites; **Revoke** wipes all keys and connected sites from the browser.
 
 ## Supported `window.hive_keychain` Methods
 
@@ -21,7 +22,7 @@ Unsupported methods (`encode`, `decode`, `swap`, `broadcast`, `convert`, encrypt
 ## Security & Privacy Notes
 
 - Private keys are stored locally in extension-origin IndexedDB wrapped by a non-extractable Web Crypto AES-GCM-256 key (`extractable: false`).
-- All HTTPS origins (`https://*/*`) receive the `window.hive_keychain` bridge so Hive dApps work without per-site allowlist friction; reversible posting requests sign silently while value-moving or active requests always open a confirmation window.
+- Connected HTTPS origins are stored locally in `chrome.storage.local` (`fhl_allowed_origins_v1`) and never leave your browser.
 - See [PRIVACY.md](./PRIVACY.md) for data-handling details.
 
 ## Reproducible Build

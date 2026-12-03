@@ -2,7 +2,7 @@
 // Keys never leave this context.
 
 import { classify, isAuthorityChange, requiredAuthority, fillEmptyOpAccount, validateOpSigner } from '../lib/policy.mjs'
-import { getStatus, saveKeys, loadKeys, clearKeys, setLoggedOut, isWellFormedWif, verifyWifChecksum } from '../lib/vault.mjs'
+import { getStatus, saveKeys, loadKeys, clearKeys, setLoggedOut, isWellFormedWif, verifyWifChecksum, getAllowedOrigins, isOriginAllowed, addAllowedOrigin, removeAllowedOrigin } from '../lib/vault.mjs'
 import { signBroadcast, signTransaction, signBuffer, verifyKeyRole, fetchAccountAuthorities, fetchDynamicGlobalProperties } from '../lib/sign.mjs'
 
 const BUILD_ID = typeof __FHL_BUILD_ID__ !== 'undefined' ? __FHL_BUILD_ID__ : 'dev'
@@ -134,7 +134,7 @@ function cleanupConfirm(token) {
   return p
 }
 
-function askConfirm(op, reason, requesterTabId, origin, displayOpData = null, summaryOverride = null) {
+function askConfirm(op, reason, requesterTabId, origin, displayOpData = null, summaryOverride = null, promptMeta = null) {
   return new Promise((resolve) => {
     const token = Array.from(crypto.getRandomValues(new Uint8Array(24))).map(b => b.toString(16).padStart(2, '0')).join('')
     const d = op[1] || {}
@@ -142,6 +142,8 @@ function askConfirm(op, reason, requesterTabId, origin, displayOpData = null, su
     const account = d.from || d.account || d.delegator || d.voter || (d.required_auths || [])[0] || (d.required_posting_auths || [])[0] || '?'
     const entry = {
       resolve, reason, summary: summaryOverride || summarize(op[0], sd, account), opRaw: op,
+      kind: (promptMeta && promptMeta.kind) || 'funds',
+      approveLabel: (promptMeta && promptMeta.approveLabel) || 'Approve once',
       requesterTabId, vaultRev: vaultRevision, origin: origin || 'unknown origin',
       expires: Date.now() + CONFIRM_TTL_MS, windowId: null, onRemoved: null, timer: null,
     }
@@ -190,14 +192,50 @@ function cancelPending(why) {
   confirmTokens.clear()
 }
 
+function senderOrigin(sender) {
+  try {
+    const url = sender && sender.tab && sender.tab.url
+    if (!url) throw new Error('missing url')
+    const u = new URL(url)
+    if (u.protocol !== 'https:') throw new Error('non-https')
+    return u.origin
+  } catch {
+    throw { code: 'BAD_ORIGIN', message: 'requests must come from an HTTPS page' }
+  }
+}
+
+async function ensureOriginConnected(origin, account, requesterTabId, actionDescription) {
+  if (await isOriginAllowed(origin)) return true
+  const summary = {
+    title: 'Connect site',
+    lines: [
+      `Site: ${origin}`,
+      `Account: @${account}`,
+      'Allows silent posting ops (logins, votes, posts, dApp actions).',
+      'Transfers and active-key ops will still prompt every time.',
+    ],
+  }
+  const d = await askConfirm(
+    ['connectSite', { origin, account, action: actionDescription }],
+    'First time this site is asking to sign for your account',
+    requesterTabId, origin, null, summary,
+    { kind: 'connect', approveLabel: 'Allow site' },
+  )
+  if (!d.approved) throw { code: 'USER_DENIED', message: `user denied site connection (${d.why})` }
+  if (d.vaultRev !== vaultRevision) throw { code: 'STALE_REQUEST', message: 'keys changed while the prompt was open' }
+  await addAllowedOrigin(origin)
+  return true
+}
+
 // ---- public status (one representation for popup + import page) ----
 async function publicStatus() {
-  const s = await getStatus()
+  const [s, allowedOrigins] = await Promise.all([getStatus(), getAllowedOrigins()])
   return {
     state: s.state, reason: s.reason || null, legacy: s.legacy,
     username: s.keys ? s.keys.username : null,
     hasPosting: Boolean(s.keys && s.keys.posting),
     hasActive: Boolean(s.keys && s.keys.active),
+    allowedOrigins,
     signerReady, signerError,
     buildId: BUILD_ID, protocol: PROTOCOL,
   }
@@ -253,7 +291,7 @@ async function route(msg, sender) {
         closeWindowBestEffort(winId)
         throw { code: 'NO_PENDING', message: 'confirmation expired' }
       }
-      return { reason: p.reason, summary: p.summary, origin: p.origin, opRaw: p.opRaw, buildId: BUILD_ID, protocol: PROTOCOL }
+      return { reason: p.reason, summary: p.summary, origin: p.origin, opRaw: p.opRaw, kind: p.kind, approveLabel: p.approveLabel, buildId: BUILD_ID, protocol: PROTOCOL }
     }
     if (p.expires < Date.now()) {
       cleanupConfirm(token)
@@ -323,12 +361,18 @@ async function route(msg, sender) {
       await setLoggedOut(false)
       return publicStatus()
     }
+
+    if (type === 'FHL_REMOVE_ORIGIN') {
+      await removeAllowedOrigin(msg.origin)
+      return publicStatus()
+    }
   }
 
   // ---- signing: ONLY from the content script (dApp tab) ----
   if (isContentScript(sender)) {
     if (type === 'FHL_SIGN_BUFFER') {
       assertSigner()
+      const origin = senderOrigin(sender)
       const { username, message, authority } = msg
       const role = authority === 'active' ? 'active' : authority === 'posting' ? 'posting' : null
       if (!role) throw { code: 'BAD_ROLE', message: `unsupported key role "${authority}"` }
@@ -340,11 +384,12 @@ async function route(msg, sender) {
       if (role === 'active' && !keys.active) throw { code: 'MISSING_KEY', message: 'the active key is not imported' }
 
       if (role === 'active') {
-        const origin = sender.tab.url ? new URL(sender.tab.url).origin : 'unknown origin'
         const d = await askConfirm(['signBuffer(active)', { account: keys.username, message: String(message).slice(0, 300) }],
           'sign an arbitrary message with your ACTIVE key', sender.tab.id, origin)
         if (!d.approved) throw { code: 'USER_DENIED', message: `user denied the operation (${d.why})` }
         if (d.vaultRev !== vaultRevision) throw { code: 'STALE_REQUEST', message: 'keys changed while the prompt was open' }
+      } else {
+        await ensureOriginConnected(origin, keys.username, sender.tab.id, 'signBuffer(posting)')
       }
       const fresh = await loadKeys()
       if (fresh.username !== keys.username || !fresh[role]) throw { code: 'MISSING_KEY', message: 'keys changed during approval' }
@@ -354,6 +399,7 @@ async function route(msg, sender) {
 
     if (type === 'FHL_SIGN') {
       assertSigner()
+      const origin = senderOrigin(sender)
       const { op, username, hpAmount } = msg
       if (!Array.isArray(op) || op.length !== 2 || typeof op[0] !== 'string' || !op[1] || typeof op[1] !== 'object') {
         throw { code: 'BAD_OP', message: 'op must be [name, data]' }
@@ -396,10 +442,11 @@ async function route(msg, sender) {
 
       const decision = classify(opName, opData, authority, keys.username)
       if (decision.prompt) {
-        const origin = sender.tab.url ? new URL(sender.tab.url).origin : 'unknown origin'
         const d = await askConfirm([opName, opData], decision.reason, sender.tab.id, origin, displayOpData)
         if (!d.approved) throw { code: 'USER_DENIED', message: `user denied the operation (${d.why})` }
         if (d.vaultRev !== vaultRevision) throw { code: 'STALE_REQUEST', message: 'keys changed while the prompt was open — request cancelled' }
+      } else {
+        await ensureOriginConnected(origin, keys.username, sender.tab.id, opName)
       }
       const fresh = await loadKeys()
       if (fresh.username !== keys.username || !fresh[authority]) throw { code: 'MISSING_KEY', message: 'keys changed during approval' }
@@ -409,6 +456,7 @@ async function route(msg, sender) {
 
     if (type === 'FHL_SIGN_TX') {
       assertSigner()
+      const origin = senderOrigin(sender)
       const { tx, username, authority } = msg
       const role = authority === 'active' ? 'active' : authority === 'posting' ? 'posting' : null
       if (!role) throw { code: 'BAD_ROLE', message: `unsupported key role "${authority}"` }
@@ -463,7 +511,6 @@ async function route(msg, sender) {
       }
 
       if (needsPrompt) {
-        const origin = sender.tab.url ? new URL(sender.tab.url).origin : 'unknown origin'
         const confirmOp = normalizedOps.length === 1
           ? normalizedOps[0]
           : ['signTx', { account: keys.username, operations: normalizedOps }]
@@ -471,6 +518,8 @@ async function route(msg, sender) {
         const d = await askConfirm(confirmOp, promptReason, sender.tab.id, origin, null, summary)
         if (!d.approved) throw { code: 'USER_DENIED', message: `user denied the operation (${d.why})` }
         if (d.vaultRev !== vaultRevision) throw { code: 'STALE_REQUEST', message: 'keys changed while the prompt was open — request cancelled' }
+      } else {
+        await ensureOriginConnected(origin, keys.username, sender.tab.id, 'signTx')
       }
       const fresh = await loadKeys()
       if (fresh.username !== keys.username || !fresh[role]) throw { code: 'MISSING_KEY', message: 'keys changed during approval' }

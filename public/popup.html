@@ -24,6 +24,13 @@
   .empty-art { display: block; width: 100%; height: auto; border-radius: 8px; margin-bottom: 10px; }
   .badge-img { display: inline-block; height: 22px; width: auto; margin: 6px 6px 0 0; vertical-align: middle; }
   .hint { color: var(--fhl-muted); font-size: 11px; margin-top: 10px; }
+  .sites { margin-top: 10px; border: 1px solid var(--fhl-border); border-radius: 8px; background: var(--fhl-raised); padding: 8px 10px; }
+  .sites summary { cursor: pointer; font-size: 11px; color: var(--fhl-text); font-weight: 600; }
+  .sites-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 120px; overflow-y: auto; }
+  .sites-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; }
+  .sites-origin { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fhl-muted); }
+  .site-remove { flex-shrink: 0; padding: 2px 7px; font-size: 10px; border-radius: 5px; border: 1px solid var(--fhl-danger-border); background: var(--fhl-danger-surface); color: var(--fhl-danger-text); cursor: pointer; }
+  .site-remove:focus-visible { outline: 2px solid var(--fhl-signal); outline-offset: 2px; }
   .build-id { color: var(--fhl-muted); font: 10px ui-monospace, monospace; margin-top: 10px; text-align: right; }
   .hidden { display: none; }
 </style>
@@ -62,7 +69,11 @@
       <div class="keys" id="st-keys"></div>
       <div id="st-badges"></div>
     </div>
-    <div class="hint">Silent: logins, votes, posts, posting dApp actions, self-staking.<br>Prompt: transfers, buys/sells, power-down, delegations, governance.</div>
+    <div class="hint">Silent (connected sites): logins, votes, posts, posting dApp actions, self-staking.<br>Prompt (always): transfers, buys/sells, power-down, delegations, governance.</div>
+    <details id="sites-box" class="sites hidden">
+      <summary id="sites-summary">Connected sites (0)</summary>
+      <ul id="sites-list" class="sites-list"></ul>
+    </details>
     <button id="btn-open-import-2" class="fhl-button fhl-button--primary"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 20v-2a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v2 M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Manage / add keys…</button>
     <button id="btn-logout" class="fhl-button fhl-button--secondary"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3 M5 10h14v11H5z M12 14v3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Log out (pause signing)</button>
     <button id="btn-clear" class="fhl-button fhl-button--danger">Revoke — wipe keys from this browser</button>

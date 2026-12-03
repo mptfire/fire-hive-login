@@ -51,6 +51,39 @@ function renderBadges(container, res) {
   }
 }
 
+function renderSites(origins) {
+  const box = $('sites-box')
+  const summary = $('sites-summary')
+  const list = $('sites-list')
+  list.replaceChildren()
+  const items = Array.isArray(origins) ? origins : []
+  summary.textContent = `Connected sites (${items.length})`
+  if (items.length === 0) {
+    box.classList.add('hidden')
+    return
+  }
+  box.classList.remove('hidden')
+  for (const origin of items) {
+    const li = document.createElement('li')
+    li.className = 'sites-item'
+    const span = document.createElement('span')
+    span.className = 'sites-origin'
+    span.textContent = origin
+    span.title = origin
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'site-remove'
+    btn.textContent = 'Remove'
+    btn.addEventListener('click', async () => {
+      btn.disabled = true
+      await send({ type: 'FHL_REMOVE_ORIGIN', origin })
+      refresh()
+    })
+    li.append(span, btn)
+    list.appendChild(li)
+  }
+}
+
 async function refresh() {
   resetAllClearArms()
   $('build-id').textContent = 'Created by @mypathtofire · build ' + (window.__FHL_BUILD_ID__ || 'dev')
@@ -86,6 +119,7 @@ async function refresh() {
     if (res.hasActive) roles.push('active')
     $('st-keys').textContent = roles.join(' + ') + ' key' + (roles.length > 1 ? 's' : '') + ' — saved on this device'
     renderBadges($('st-badges'), res)
+    renderSites(res.allowedOrigins)
   } else if (res.state === 'logged_out') {
     loggedOut.classList.remove('hidden')
     $('lo-user').textContent = '@' + res.username

@@ -40,7 +40,7 @@ const outsider = { id: 'other-extension', url: 'https://evil.test/', tab: { id: 
 function boot(code, indexedDB, options = {}) {
   let handler;
   const legacy = options.legacy ?? true;
-  const db = { fhl_wrap_v1: {}, fhl_vault_v1: { iv: [0], ct: [0] } };
+  const localDb = options.localDb || (legacy ? { fhl_wrap_v1: {}, fhl_vault_v1: { iv: [0], ct: [0] } } : {});
   const broadcasts = [];
   let rpcBehavior = options.rpcBehavior || 'ok'; // 'ok' | 'failover' | 'reject'
   let confirmMode = options.confirmMode || 'close'; // 'close' | 'approve' | 'race_approve' | 'deny' | 'mutate_vault'
@@ -89,9 +89,9 @@ function boot(code, indexedDB, options = {}) {
     remove: () => {},
   };
   const local = {
-    get: async k => Object.fromEntries([].concat(k).filter(n => legacy && n in db).map(n => [n, db[n]])),
-    set: async o => Object.assign(db, JSON.parse(JSON.stringify(o))),
-    remove: async k => { for (const n of [].concat(k)) delete db[n]; },
+    get: async k => Object.fromEntries([].concat(k).filter(n => n in localDb).map(n => [n, localDb[n]])),
+    set: async o => Object.assign(localDb, JSON.parse(JSON.stringify(o))),
+    remove: async k => { for (const n of [].concat(k)) delete localDb[n]; },
   };
   const rpcCalls = [];
   const context = vm.createContext({
@@ -229,12 +229,13 @@ async function main() {
     });
   }
 
-  let H = boot(current, db, { legacy: true });
+  const localDb = { fhl_wrap_v1: {}, fhl_vault_v1: { iv: [0], ct: [0] } };
+  let H = boot(current, db, { localDb });
   let W = H.call;
 
   // ---- status carries public metadata + build identity ----
   const st = await W({ type: 'FHL_STATUS' });
-  check('STATUS returns buildId + protocol', typeof st.buildId === 'string' && st.buildId.startsWith('0.1.7+') && st.protocol === '2', `${st.buildId}/${st.protocol}`);
+  check('STATUS returns buildId + protocol', typeof st.buildId === 'string' && st.buildId.startsWith('0.1.8+') && st.protocol === '2', `${st.buildId}/${st.protocol}`);
   check('STATUS detects corrupt IDB wrapKey as unreadable', st.state === 'unreadable');
   check('STATUS legacy distinguishes marker vs ciphertext', st.legacy && st.legacy.ciphertext === true, JSON.stringify(st.legacy));
 
@@ -285,21 +286,42 @@ async function main() {
   check('previous readable vault preserved after failed replacements', after.state === 'ready' && after.username === fixture.name);
 
   // ---- worker restart: vault reads back both roles ----
-  H = boot(current, db, { legacy: false });
+  H = boot(current, db, { localDb });
   W = H.call;
   const fresh = await W({ type: 'FHL_STATUS' });
   check('fresh worker STATUS ready with username + roles', fresh.state === 'ready' && fresh.username === fixture.name && fresh.hasPosting === true && fresh.hasActive === true);
 
-  // ---- direct worker signBuffer checks ----
+  // ---- per-origin Connect prompt (deny -> fails closed; approve -> saves origin and signs) ----
+  const deniedConnect = await W({ type: 'FHL_SIGN_BUFFER', username: fixture.name, authority: 'posting', message: 'test login' }, relay);
+  const stAfterDeny = await W({ type: 'FHL_STATUS' });
+  check('unconnected site posting signBuffer prompts to connect and fails closed on deny',
+    deniedConnect.success === false && deniedConnect.error === 'USER_DENIED' && stAfterDeny.allowedOrigins.length === 0);
+
+  H.setConfirmMode('approve');
   const login = await W({ type: 'FHL_SIGN_BUFFER', username: fixture.name, authority: 'posting', message: 'test login' }, relay);
-  check('relay signBuffer reaches signing (posting, silent)', login.success === true, login.message || '');
+  const stAfterConnect = await W({ type: 'FHL_STATUS' });
+  check('approving Connect prompt saves origin and completes posting signBuffer',
+    login.success === true && H.windows._lastConfirmDetails && H.windows._lastConfirmDetails.kind === 'connect' &&
+    H.windows._lastConfirmDetails.approveLabel === 'Allow site' &&
+    stAfterConnect.allowedOrigins.length === 1 && stAfterConnect.allowedOrigins[0] === 'https://example.test');
+
+  // Now connected origin signs posting ops silently (no confirm window opened)
+  H.setConfirmMode('close');
+  H.windows._lastConfirmDetails = null;
   const publicKey = ecc.PrivateKey.fromWif(fixtureInput.posting).toPublicKey();
   check('SIGNATURE VERIFIES with independent hive-js verifier', ecc.Signature.fromHex(login.signature).verifyBuffer(Buffer.from('test login'), publicKey) === true);
   check('response carries derived publicKey', login.publicKey === fixture.posting.key_auths[0][0]);
 
   const bufChallenge = JSON.stringify({ type: 'Buffer', data: Array.from(Buffer.from('binary \u00e9 challenge')) });
   const login2 = await W({ type: 'FHL_SIGN_BUFFER', username: fixture.name, authority: 'posting', message: bufChallenge }, relay);
-  check('serialized-Buffer challenge decodes + verifies', login2.success === true && ecc.Signature.fromHex(login2.signature).verifyBuffer(Buffer.from('binary \u00e9 challenge'), publicKey) === true);
+  check('serialized-Buffer challenge decodes + verifies silently on connected site',
+    login2.success === true && H.windows._lastConfirmDetails === null &&
+    ecc.Signature.fromHex(login2.signature).verifyBuffer(Buffer.from('binary \u00e9 challenge'), publicKey) === true);
+
+  // Lookalike origin is NOT trusted
+  const relayEvil = { id: runtimeId, url: 'https://example.test.evil.com/', tab: { id: 70, url: 'https://example.test.evil.com/', windowId: 40 } };
+  const evilConnect = await W({ type: 'FHL_SIGN_BUFFER', username: fixture.name, authority: 'posting', message: 'x' }, relayEvil);
+  check('lookalike origin is not matched by connected site allowlist', evilConnect.success === false && evilConnect.error === 'USER_DENIED');
 
   const activeLogin = await W({ type: 'FHL_SIGN_BUFFER', username: fixture.name, authority: 'active', message: 'x' }, relay);
   check('ACTIVE challenge requires approval (not silently signed)', activeLogin.success === false && activeLogin.error === 'USER_DENIED', activeLogin.message || '');
@@ -460,15 +482,29 @@ async function main() {
     loTx.success === false && loTx.error === 'LOGGED_OUT' &&
     loCj.success === false && loCj.error === 'LOGGED_OUT');
 
-  // Restart worker while logged out: state persists, then FHL_LOGIN restores signing
-  H = boot(current, db, { legacy: false });
+  // Restart worker while logged out: state & connected sites persist, then FHL_LOGIN restores signing
+  H = boot(current, db, { localDb });
   W = H.call;
   const page2 = mountPage(H);
   const persistedLo = await W({ type: 'FHL_STATUS' });
-  check('logged_out state persists across worker restart', persistedLo.state === 'logged_out');
+  check('logged_out state and connected sites persist across worker restart',
+    persistedLo.state === 'logged_out' && persistedLo.allowedOrigins.includes('https://example.test'));
   const liStatus = await W({ type: 'FHL_LOGIN' });
   const resumedBuf = await page2.callBridge('requestSignBuffer', fixture.name, 'login-resumed', 'Posting');
   check('FHL_LOGIN restores ready state and signing works again', liStatus.state === 'ready' && resumedBuf.success === true);
+
+  // 11b. Remove connected site from popup (relay blocked; extension page removes it & next posting op prompts again)
+  const remRelay = await W({ type: 'FHL_REMOVE_ORIGIN', origin: 'https://example.test' }, relay);
+  check('FHL_REMOVE_ORIGIN from relay context rejected', remRelay.success === false && remRelay.error === 'SENDER_REJECTED');
+  const remOk = await W({ type: 'FHL_REMOVE_ORIGIN', origin: 'https://example.test' }, internal);
+  H.setConfirmMode('close');
+  const afterRemSign = await page2.callBridge('requestSignBuffer', fixture.name, 'after-remove', 'Posting');
+  check('FHL_REMOVE_ORIGIN removes origin and forces Connect prompt again',
+    remOk.success === true && remOk.allowedOrigins.length === 0 && afterRemSign.success === false && afterRemSign.error === 'USER_DENIED');
+
+  // Re-approve site for RPC failover test
+  H.setConfirmMode('approve');
+  await page2.callBridge('requestSignBuffer', fixture.name, 're-connect', 'Posting');
 
   // 12. RPC failover + chain rejection
   H.setRpcBehavior('failover');
@@ -489,7 +525,8 @@ async function main() {
   const reset = await W({ type: 'FHL_RESET_VAULT' });
   check('RESET from extension page works + wipes legacy', reset.success === true);
   const cleared = await W({ type: 'FHL_STATUS' });
-  check('after reset: empty, no legacy', cleared.state === 'empty' && cleared.legacy.ciphertext === false);
+  check('after reset: empty, no legacy, no allowedOrigins',
+    cleared.state === 'empty' && cleared.legacy.ciphertext === false && cleared.allowedOrigins.length === 0);
 
   console.log(fails === 0 ? '\nALL ACCEPTANCE CHECKS PASS' : `\n${fails} FAILURES`);
   process.exit(fails ? 1 : 0);

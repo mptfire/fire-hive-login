@@ -1,6 +1,6 @@
 {
   "name": "fire-hive-login",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "author": "@mypathtofire",
   "description": "Hive signing extension: posting+active, device-bound vault, zero-friction (prompts only on funds-out ops)",
   "license": "MIT",

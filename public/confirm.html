@@ -9,6 +9,7 @@
 <style>
   body { width: 420px; margin: 0; font: 13px/1.45 system-ui, sans-serif; background: var(--fhl-surface); color: var(--fhl-text); }
   .banner { padding: 12px 14px; background: var(--fhl-danger-surface); color: var(--fhl-danger-text); font-weight: 600; border-bottom: 1px solid var(--fhl-danger-border); }
+  .banner.connect { background: var(--fhl-raised); color: var(--fhl-action); border-bottom: 1px solid var(--fhl-border); }
   main { padding: 14px; }
   .origin { color: var(--fhl-muted); font-size: 11px; margin-bottom: 8px; }
   .reason { color: var(--fhl-action); font-size: 12px; margin-bottom: 10px; }
@@ -26,9 +27,9 @@
 </style>
 </head>
 <body>
-<div class="banner">⚠ Value leaves your account</div>
+<div class="banner" id="banner">⚠ Value leaves your account</div>
 <main>
-  <img class="confirm-art" src="assets/fhl-confirm-banner.svg" alt="" aria-hidden="true" />
+  <img class="confirm-art" id="confirm-art" src="assets/fhl-confirm-banner.svg" alt="" aria-hidden="true" />
   <div class="origin" id="origin"></div>
   <div class="reason" id="reason"></div>
   <div class="card">
