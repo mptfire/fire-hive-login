@@ -173,10 +173,12 @@ export async function clearKeys() {
 }
 
 export async function hasLegacyEntries() {
+  // Distinguish an orphaned legacy WRAP-KEY marker (harmless, no secrets) from real
+  // legacy CIPHERTEXT (unreadable without its lost key; needs deliberate re-import).
   try {
     const s = await chrome.storage.local.get([LEGACY_WRAP, LEGACY_DATA])
-    return Boolean(s[LEGACY_WRAP] || s[LEGACY_DATA])
-  } catch { return false }
+    return { marker: Boolean(s[LEGACY_WRAP]), ciphertext: Boolean(s[LEGACY_DATA]) }
+  } catch { return { marker: false, ciphertext: false } }
 }
 
 // ---- Hive WIF handling ----

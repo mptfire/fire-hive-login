@@ -47,20 +47,21 @@
 
   <form id="import-form">
     <label for="in-user">Hive username</label>
-    <input id="in-user" autocomplete="off" spellcheck="false" placeholder="mypathtofire" />
+    <input id="in-user" autocomplete="off" spellcheck="false" placeholder="mypathtofire" disabled />
     <label for="in-posting">Posting key (WIF)</label>
-    <input id="in-posting" type="password" autocomplete="off" spellcheck="false" placeholder="5J…" />
+    <input id="in-posting" type="password" autocomplete="off" spellcheck="false" placeholder="5J…" disabled />
     <label for="in-active">Active key (WIF) — optional, for full activities</label>
-    <input id="in-active" type="password" autocomplete="off" spellcheck="false" placeholder="5J…" />
+    <input id="in-active" type="password" autocomplete="off" spellcheck="false" placeholder="5J…" disabled />
     <div class="hint">Keys are verified against the account's on-chain authorities before saving. Owner and memo keys are refused — keep them in KeePassXC.</div>
     <div class="err" id="err"></div>
     <div class="ok" id="ok"></div>
     <div class="row">
       <button type="button" id="cancel">Cancel</button>
-      <button type="submit" id="save">Save keys</button>
+      <button type="submit" id="save" disabled>Save keys</button>
     </div>
   </form>
 </main>
+<script src="build.js"></script>
 <script src="import.js"></script>
 </body>
 </html>

@@ -29,8 +29,11 @@
           json_metadata: typeof req.json_metadata === 'string' ? req.json_metadata : JSON.stringify(req.json_metadata || {}),
         }]
       case 'custom': {
-        // Keychain passes id, key ('Posting'|'Active'), json, display_msg.
-        const active = String(req.key || '').toLowerCase() === 'active'
+        // Upstream requestCustomJson(account, id, key, json, display_msg, cb, rpc) → the
+        // request object carries the role in `key` ('Posting'|'Active'). (v0.1.4 wrongly
+        // read `method`, which is only set for signBuffer.)
+        const role = String(req.key || req.method || 'Posting').toLowerCase()
+        const active = role === 'active'
         return ['custom_json', {
           id: req.id,
           required_auths: active ? [u] : [],
@@ -81,7 +84,7 @@
         return
       }
       chrome.runtime.sendMessage({ type: 'FHL_SIGN_BUFFER', username: req.username, message: req.message, authority: role }, (res) => {
-        if (res && res.success) send(req, { success: true, result: res.signature, publicKey: undefined, message: 'Message signed.' })
+        if (res && res.success) send(req, { success: true, result: res.signature, publicKey: res.publicKey, message: 'Message signed.' })
         else send(req, { success: false, error: (res && res.error) || 'error', result: null, message: (res && res.message) || 'Signing failed.' })
       })
       return

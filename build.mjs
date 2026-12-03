@@ -12,6 +12,14 @@ import { fileURLToPath } from 'node:url'
 const root = path.dirname(fileURLToPath(import.meta.url))
 const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
 
+// Compiled build identity. Injected into BOTH the worker and the UI pages so the
+// import page can refuse to talk to a stale worker (senior review: a v0.1.4 page
+// paired with a still-running v0.1.3 worker reproduced the CryptoKey save error).
+const PROTOCOL = 2
+const gitRev = (await import('node:child_process')).execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { cwd: root }).toString().trim()
+const BUILD_ID = `${pkg.version}+${gitRev}`
+const DEFINE = { __FHL_BUILD_ID__: JSON.stringify(BUILD_ID), __FHL_PROTOCOL__: JSON.stringify(String(PROTOCOL)) }
+
 const COMMON = {
   manifest_version: 3,
   name: 'Fire Hive Login',
@@ -61,14 +69,17 @@ async function buildTarget(target, manifest) {
     entryPoints: [path.join(root, 'src/background/sw.mjs')],
     bundle: true, format: 'iife', platform: 'browser', target: 'es2022',
     outfile: path.join(out, 'background/sw.js'), legalComments: 'none',
-    // importScripts must stay as-is (it's a worker global)
-    define: {},
+    define: DEFINE,
   })
   await build({
     entryPoints: [path.join(root, 'src/content/content-script.mjs')],
     bundle: true, format: 'iife', platform: 'browser', target: 'es2022',
     outfile: path.join(out, 'content/content-script.js'), legalComments: 'none',
   })
+  // UI pages are plain scripts; give them the same compiled build identity via a tiny shim
+  // loaded before each page script.
+  await writeFile(path.join(out, 'public/build.js'),
+    `window.__FHL_BUILD_ID__=${JSON.stringify(BUILD_ID)};window.__FHL_PROTOCOL__=${JSON.stringify(String(PROTOCOL))};\n`)
   await cp(path.join(root, 'src/content/hive_keychain.js'), path.join(out, 'content/hive_keychain.js'))
   await cp(HIVE_TX_BUNDLE, path.join(out, 'vendor/hive-tx.min.js'))
   await cp(path.join(root, 'node_modules/hive-tx/dist/hive-tx.min.js.LICENSE.txt'), path.join(out, 'vendor/hive-tx.min.js.LICENSE.txt'))

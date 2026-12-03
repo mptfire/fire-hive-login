@@ -16,7 +16,16 @@ async function refresh() {
   const broken = $('broken')
   empty.classList.add('hidden'); saved.classList.add('hidden'); broken.classList.add('hidden')
 
-  if (res && res.success && res.state === 'ready') {
+  // Build gate: if the answering worker is not this build, say so and offer nothing else.
+  if (!res || !res.success || res.buildId !== window.__FHL_BUILD_ID__ || String(res.protocol) !== String(window.__FHL_PROTOCOL__)) {
+    empty.classList.remove('hidden')
+    $('no-keys').querySelector('.hint').textContent = 'Reload Fire Hive Login in brave://extensions, then reopen this popup.'
+    $('btn-open-import-1').disabled = true
+    return
+  }
+  $('btn-open-import-1').disabled = false
+
+  if (res.state === 'ready') {
     saved.classList.remove('hidden')
     $('st-user').textContent = '@' + res.username
     const roles = []

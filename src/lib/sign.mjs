@@ -34,15 +34,40 @@ export function publicKeyOf(wif, prefix = 'STM') {
   return privateKeyFromWif(wif).createPublic(prefix).toString()
 }
 
+// Returns { signature, publicKey } for a buffer challenge — the Keychain response
+// contract includes the derived public key so dApps can verify without a lookup.
+export async function signBuffer(message, wif) {
+  const pk = privateKeyFromWif(wif)
+  const digest = await sha256(challengeBytes(message))
+  return { signature: pk.sign(digest).customToString(), publicKey: pk.createPublic('STM').toString() }
+}
+
 export async function sha256(bytes) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
 }
 
-// Graphene buffer signature: sign the double-SHA256 digest of the message bytes.
+// Graphene buffer signature: sign sha256(messageBytes) ONCE — the digest the
+// hive-js / Keychain verifier expects. (v0.1.4 hashed twice; its signature failed
+// the independent verifier — see senior review.)
+// Accepts the Keychain serialized-Buffer form {type:'Buffer',data:[…]} and decodes it.
+function challengeBytes(message) {
+  if (typeof message === 'string') {
+    // Keychain's sign-buffer.ts: a JSON body that is a serialized Buffer is decoded.
+    try {
+      const o = JSON.parse(message, (_k, v) => (v && typeof v === 'object' && v.type === 'Buffer' && Array.isArray(v.data))
+        ? Uint8Array.from(v.data) : v)
+      if (o instanceof Uint8Array) return o
+    } catch { /* not JSON — fall through to UTF-8 */ }
+    return new TextEncoder().encode(message)
+  }
+  if (message && typeof message === 'object' && message.type === 'Buffer' && Array.isArray(message.data)) {
+    return Uint8Array.from(message.data)
+  }
+  return new TextEncoder().encode(String(message ?? ''))
+}
+
 export async function signBufferHex(message, wif) {
-  const te = new TextEncoder()
-  const first = await sha256(te.encode(String(message ?? '')))
-  const digest = await sha256(first)
+  const digest = await sha256(challengeBytes(message))
   return privateKeyFromWif(wif).sign(digest).customToString()
 }
 
