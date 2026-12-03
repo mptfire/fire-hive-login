@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  :root { color-scheme: dark; }
+  body { width: 400px; margin: 0; font: 13px/1.45 system-ui, sans-serif; background: #141417; color: #e7e7ea; }
+  .banner { padding: 12px 14px; background: #3b181d; color: #fca5a5; font-weight: 600; border-bottom: 1px solid #5a1f26; }
+  main { padding: 14px; }
+  .reason { color: #9a9aa3; font-size: 12px; margin-bottom: 10px; }
+  pre { background: #1c1c21; border: 1px solid #2c2c33; border-radius: 8px; padding: 10px; font: 12px/1.4 ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; max-height: 170px; overflow: auto; margin: 0; }
+  .row { display: flex; gap: 10px; margin-top: 12px; }
+  button { flex: 1; padding: 10px; border: 0; border-radius: 7px; font-weight: 600; cursor: pointer; }
+  #approve { background: #ff6a00; color: #fff; }
+  #deny { background: #2c2c33; color: #e7e7ea; }
+  .site { color: #e7e7ea; font-size: 12px; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="banner">⚠ Value leaves your account</div>
+<main>
+  <div class="site" id="site"></div>
+  <div class="reason" id="reason"></div>
+  <pre id="op"></pre>
+  <div class="row">
+    <button id="deny">Deny</button>
+    <button id="approve">Approve once</button>
+  </div>
+</main>
+<script src="confirm.js"></script>
+</body>
+</html>

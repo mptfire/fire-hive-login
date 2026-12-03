@@ -1,0 +1,56 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  :root { color-scheme: dark; }
+  body { width: 340px; margin: 0; font: 13px/1.45 system-ui, sans-serif; background: #141417; color: #e7e7ea; }
+  header { padding: 12px 14px; border-bottom: 1px solid #26262c; display: flex; align-items: center; gap: 8px; }
+  header .logo { width: 18px; height: 18px; border-radius: 4px; background: linear-gradient(135deg,#ff6a00,#e63946); }
+  header h1 { font-size: 14px; margin: 0; font-weight: 600; }
+  main { padding: 14px; }
+  label { display: block; font-size: 11px; color: #9a9aa3; margin: 10px 0 4px; text-transform: uppercase; letter-spacing: .04em; }
+  input { width: 100%; box-sizing: border-box; padding: 8px 9px; border-radius: 7px; border: 1px solid #2c2c33; background: #1c1c21; color: #e7e7ea; font: inherit; }
+  input:focus { outline: 2px solid #ff6a00; border-color: transparent; }
+  button { margin-top: 12px; width: 100%; padding: 9px; border: 0; border-radius: 7px; background: #ff6a00; color: #fff; font-weight: 600; cursor: pointer; }
+  button.secondary { background: #2c2c33; color: #e7e7ea; font-weight: 500; }
+  button.danger { background: #3b181d; color: #fca5a5; }
+  .status { padding: 10px; border-radius: 8px; background: #1c1c21; border: 1px solid #2c2c33; }
+  .status .user { font-weight: 600; font-size: 15px; }
+  .status .keys { color: #9a9aa3; font-size: 12px; margin-top: 3px; }
+  .hint { color: #9a9aa3; font-size: 11px; margin-top: 8px; }
+  .err { color: #fca5a5; font-size: 12px; margin-top: 8px; min-height: 1em; }
+  .ok { color: #86efac; font-size: 12px; margin-top: 8px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header><div class="logo"></div><h1>Fire Hive Login</h1></header>
+<main>
+  <div id="has-keys" class="hidden">
+    <div class="status">
+      <div class="user" id="st-user">—</div>
+      <div class="keys" id="st-keys"></div>
+    </div>
+    <div class="hint">Silent: logins, votes, posts, dApp actions, buys.<br>Prompt: transfers, power-down, delegations, sells, governance.</div>
+    <button id="btn-clear" class="danger">Revoke — wipe keys from this browser</button>
+  </div>
+
+  <div id="no-keys">
+    <p class="hint" style="margin-top:0">Import your <b>posting</b> and (optionally) <b>active</b> key. Owner and memo keys are refused — keep them in KeePassXC.</p>
+    <form id="import-form">
+      <label for="in-user">Hive username</label>
+      <input id="in-user" autocomplete="off" spellcheck="false" placeholder="mypathtofire" />
+      <label for="in-posting">Posting key (WIF)</label>
+      <input id="in-posting" type="password" autocomplete="off" spellcheck="false" placeholder="5J…" />
+      <label for="in-active">Active key (WIF) — optional, for full activities</label>
+      <input id="in-active" type="password" autocomplete="off" spellcheck="false" placeholder="5J…" />
+      <button type="submit">Save keys to this device</button>
+    </form>
+    <div class="err" id="err"></div>
+  </div>
+  <div class="ok" id="ok"></div>
+</main>
+<script src="popup.js"></script>
+</body>
+</html>

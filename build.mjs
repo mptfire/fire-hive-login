@@ -1,0 +1,80 @@
+// Builds Fire Hive Login into dist/<target>.
+//
+// Layout decision: our own source (ES modules) is bundled by esbuild into ONE classic
+// script per context. The service worker is a CLASSIC worker (not type:module) so it can
+// use importScripts() to load the prebuilt hive-tx browser bundle (global `hiveTx`) —
+// the same artifact Hive Keychain ships. hive-tx's Node source is never imported.
+import { build } from 'esbuild'
+import { cp, mkdir, rm, writeFile, readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = path.dirname(fileURLToPath(import.meta.url))
+const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
+
+const COMMON = {
+  manifest_version: 3,
+  name: 'Fire Hive Login',
+  short_name: 'FireHive',
+  version: pkg.version,
+  description: pkg.description,
+  permissions: ['storage', 'windows'],
+  minimum_chrome_version: '102',
+  action: { default_popup: 'public/popup.html', default_title: 'Fire Hive Login' },
+  // classic service worker — importScripts() is required for the hive-tx bundle
+  background: { service_worker: 'background/sw.js' },
+  content_scripts: [{
+    matches: ['https://*/*'],
+    js: ['content/content-script.js'],
+    run_at: 'document_start',
+    world: 'ISOLATED',
+  }],
+  web_accessible_resources: [{ resources: ['content/page-bridge.js'], matches: ['https://*/*'] }],
+  icons: { 128: 'icons/icon128.png' },
+}
+
+const TARGETS = {
+  chromium: COMMON,
+  // Firefox MV3: event page (scripts) instead of service_worker; importScripts works there too.
+  firefox: {
+    ...COMMON,
+    background: { scripts: ['background/sw.js'] },
+    browser_specific_settings: { gecko: { id: 'fire-hive-login@mptfire.local', strict_min_version: '109.0' } },
+    browser_specific_settings_gecko_android: undefined,
+  },
+}
+
+const HIVE_TX_BUNDLE = path.join(root, 'node_modules/hive-tx/dist/hive-tx.min.js')
+
+async function buildTarget(target, manifest) {
+  const out = path.join(root, 'dist', target)
+  await rm(out, { recursive: true, force: true })
+  for (const d of ['background', 'content', 'public', 'icons', 'vendor']) {
+    await mkdir(path.join(out, d), { recursive: true })
+  }
+
+  await build({
+    entryPoints: [path.join(root, 'src/background/sw.mjs')],
+    bundle: true, format: 'iife', platform: 'browser', target: 'es2022',
+    outfile: path.join(out, 'background/sw.js'), legalComments: 'none',
+    // importScripts must stay as-is (it's a worker global)
+    define: {},
+  })
+  await build({
+    entryPoints: [path.join(root, 'src/content/content-script.mjs')],
+    bundle: true, format: 'iife', platform: 'browser', target: 'es2022',
+    outfile: path.join(out, 'content/content-script.js'), legalComments: 'none',
+  })
+  await cp(path.join(root, 'src/content/page-bridge.js'), path.join(out, 'content/page-bridge.js'))
+  await cp(HIVE_TX_BUNDLE, path.join(out, 'vendor/hive-tx.min.js'))
+  await cp(path.join(root, 'public'), path.join(out, 'public'), { recursive: true })
+  await cp(path.join(root, 'icons'), path.join(out, 'icons'), { recursive: true })
+
+  const clean = JSON.parse(JSON.stringify(manifest, (k, v) => (v === undefined ? undefined : v)))
+  await writeFile(path.join(out, 'manifest.json'), JSON.stringify(clean, null, 2))
+  console.log(`built dist/${target}`)
+}
+
+const which = process.argv.slice(2)
+const targets = which.length ? which : Object.keys(TARGETS)
+for (const t of targets) await buildTarget(t, TARGETS[t])

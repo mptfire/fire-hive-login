@@ -1,0 +1,19 @@
+{
+  "name": "fire-hive-login",
+  "version": "0.1.0",
+  "description": "Hive signing extension: posting+active, device-bound vault, zero-friction (prompts only on funds-out ops)",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  },
+  "dependencies": {
+    "@hiveio/hive-js": "^2.0.8",
+    "hive-tx": "github:hive-keychain/hive-tx-js"
+  }
+}
