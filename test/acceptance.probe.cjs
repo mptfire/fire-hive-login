@@ -37,13 +37,19 @@ function boot(code, indexedDB, legacy) {
   let handler;
   const db = { fhl_wrap_v1: {}, fhl_vault_v1: { iv: [0], ct: [0] } };
   const runtime = { id: runtimeId, getURL: p => base + p, onMessage: { addListener: fn => { handler = fn; } } };
+  // chrome.windows stub: "create" a confirm window then immediately close it (user denied).
+  const windows = {
+    create: (_opts, cb) => { cb && cb({ id: 101 }); setTimeout(() => windows.onRemoved.listeners.slice().forEach(f => f(101)), 0); },
+    onRemoved: { listeners: [], addListener(f) { this.listeners.push(f); }, removeListener(f) { this.listeners = this.listeners.filter(x => x !== f); } },
+    remove: () => {},
+  };
   const local = {
     get: async k => Object.fromEntries([].concat(k).filter(n => legacy && n in db).map(n => [n, db[n]])),
     set: async o => Object.assign(db, JSON.parse(JSON.stringify(o))),
     remove: async k => { for (const n of [].concat(k)) delete db[n]; },
   };
   const context = vm.createContext({
-    chrome: { runtime, storage: { local } }, crypto, CryptoKey, indexedDB, TextEncoder, TextDecoder, Uint8Array, ArrayBuffer,
+    chrome: { runtime, windows, storage: { local } }, crypto, CryptoKey, indexedDB, TextEncoder, TextDecoder, Uint8Array, ArrayBuffer,
     AbortSignal, URL, setTimeout, clearTimeout, console,
     fetch: async (_url, options) => {
       const request = JSON.parse(options.body);
@@ -140,6 +146,7 @@ async function main() {
   check('after reset: empty, no legacy', cleared.state === 'empty' && cleared.legacy.ciphertext === false);
 
   console.log(fails === 0 ? '\nALL ACCEPTANCE CHECKS PASS' : `\n${fails} FAILURES`);
-  process.exitCode = fails ? 1 : 0;
+  // The confirm-TTL timer keeps the event loop alive; exit explicitly.
+  process.exit(fails ? 1 : 0);
 }
 main().catch(e => { console.error('PROBE ERROR', e.name, e.message); process.exitCode = 1; });

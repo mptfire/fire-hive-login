@@ -67,17 +67,32 @@ export function classify(opName, opData, authority = 'posting') {
       if (!e) return { prompt: true, reason: 'Hive-Engine op with unreadable payload' }
       if (e.contract === 'tokens') {
         if (ENGINE_SELL.has(e.action)) return { prompt: true, reason: `Hive-Engine tokens.${e.action} (funds out)` }
-        if (ENGINE_BUY.has(e.action)) return { prompt: false, reason: 'Hive-Engine market buy' }
-        if (ENGINE_STAKE.has(e.action)) return { prompt: false, reason: 'Hive-Engine stake (reversible)' }
+        // Silent BUY/STAKE require a COMPLETE, well-formed payload — not just the action label.
+        if (ENGINE_BUY.has(e.action)) {
+          const p = e.payload || {}
+          const complete = p.symbol && p.quantity && (p.price || p.market)
+          return complete
+            ? { prompt: false, reason: 'Hive-Engine tokens.marketBuy (complete payload)' }
+            : { prompt: true, reason: 'Hive-Engine tokens.marketBuy with incomplete payload' }
+        }
+        if (ENGINE_STAKE.has(e.action)) {
+          const p = e.payload || {}
+          const complete = p.symbol && p.quantity && !p.to // a 'to' field means gifting/staking FOR someone else
+          return complete
+            ? { prompt: false, reason: 'Hive-Engine tokens.stake (own account, complete payload)' }
+            : { prompt: true, reason: 'Hive-Engine tokens.stake with incomplete/third-party payload' }
+        }
       }
       // every other Engine contract/action under active authority prompts (transfer, issue, delegate…)
       return { prompt: true, reason: `Hive-Engine ${e.contract}.${e.action} (active)` }
     }
     if (id.startsWith('sm_')) {
-      // Splinterlands active ops: card delegation/rental/transfer can move assets → prompt
-      // unless it is exactly the market-purchase action.
+      // Splinterlands active ops: only the exact market-purchase contract/action signs
+      // silently, and only with a complete payload. Everything else prompts.
       const e = parseEngineAction(opData?.json)
-      if (e && e.action === 'market_purchase') return { prompt: false, reason: 'Splinterlands market purchase' }
+      const p = (e && e.payload) || {}
+      const isPurchase = e && e.action === 'market_purchase' && (p.items || p.card_id || p.market_id) && (p.currency || p.payment)
+      if (isPurchase) return { prompt: false, reason: 'Splinterlands market_purchase (complete payload)' }
       return { prompt: true, reason: `Splinterlands active op: ${(e && e.action) || 'unknown'}` }
     }
     return { prompt: true, reason: 'active custom_json (unknown contract)' }

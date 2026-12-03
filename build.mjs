@@ -43,12 +43,12 @@ const COMMON = {
 
 const TARGETS = {
   chromium: COMMON,
-  // Firefox MV3: event page (scripts) instead of service_worker; importScripts works there too.
+  // Firefox MV3: event page. `importScripts` is unavailable there, so the vendor bundles
+  // are declared as ordered background scripts BEFORE our worker (same global scope).
   firefox: {
     ...COMMON,
-    background: { scripts: ['background/sw.js'] },
+    background: { scripts: ['vendor/buffer.js', 'vendor/hive-tx.min.js', 'background/sw.js'] },
     browser_specific_settings: { gecko: { id: 'fire-hive-login@mptfire.local', strict_min_version: '109.0' } },
-    browser_specific_settings_gecko_android: undefined,
   },
 }
 

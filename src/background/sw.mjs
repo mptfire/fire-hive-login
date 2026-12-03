@@ -20,8 +20,14 @@ const PROTOCOL = typeof __FHL_PROTOCOL__ !== 'undefined' ? __FHL_PROTOCOL__ : 'd
 let signerReady = false
 let signerError = null
 try {
-  importScripts(chrome.runtime.getURL('vendor/buffer.js'))
-  importScripts(chrome.runtime.getURL('vendor/hive-tx.min.js'))
+  // Chromium: classic service worker loads the vendor bundles via importScripts.
+  // Firefox: the manifest lists vendor/buffer.js and vendor/hive-tx.min.js as ordered
+  // background scripts BEFORE this file, so `hiveTx` is already defined (importScripts
+  // is unavailable in Firefox event pages).
+  if (typeof hiveTx === 'undefined') {
+    importScripts(chrome.runtime.getURL('vendor/buffer.js'))
+    importScripts(chrome.runtime.getURL('vendor/hive-tx.min.js'))
+  }
   signerReady = typeof hiveTx !== 'undefined' && typeof hiveTx.Transaction === 'function' && typeof hiveTx.PrivateKey === 'function'
   if (!signerReady) signerError = 'signing library did not expose Transaction/PrivateKey'
 } catch (e) {

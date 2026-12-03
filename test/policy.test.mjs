@@ -29,10 +29,15 @@ const he = (action, payload = {}, form = 'object') => ({
     : JSON.stringify(['tokens', action, payload]),
 })
 
-test('Engine SELL prompts, BUY and stake are silent, token TRANSFER prompts', () => {
+test('Engine SELL prompts, complete BUY/STAKE silent, token TRANSFER prompts', () => {
   assert.equal(classify('custom_json', he('marketSell', { symbol: 'DEC', quantity: '10' }), 'active').prompt, true)
-  assert.equal(classify('custom_json', he('marketBuy', { symbol: 'DEC', quantity: '10' }), 'active').prompt, false)
+  // silent BUY requires a complete payload (symbol + quantity + price/market)
+  assert.equal(classify('custom_json', he('marketBuy', { symbol: 'DEC', quantity: '10', price: '0.5' }), 'active').prompt, false)
+  assert.equal(classify('custom_json', he('marketBuy', { symbol: 'DEC' }), 'active').prompt, true, 'incomplete buy must prompt')
+  // silent STAKE requires own-account complete payload
   assert.equal(classify('custom_json', he('stake', { symbol: 'SPS', quantity: '5' }), 'active').prompt, false)
+  assert.equal(classify('custom_json', he('stake', { symbol: 'SPS', quantity: '5', to: 'someone' }), 'active').prompt, true, 'third-party stake must prompt')
+  assert.equal(classify('custom_json', he('stake', { symbol: 'SPS' }), 'active').prompt, true, 'incomplete stake must prompt')
   assert.equal(classify('custom_json', he('transfer', { symbol: 'DEC', to: 'evil', quantity: '9999' }), 'active').prompt, true)
 })
 
@@ -49,10 +54,11 @@ test('Engine op with unreadable payload prompts (safe default)', () => {
   assert.equal(classify('custom_json', bad, 'active').prompt, true)
 })
 
-test('Splinterlands active op prompts unless exactly market_purchase', () => {
-  const sm = (a) => ({ id: 'sm_market', required_auths: ['me'], json: JSON.stringify({ contractName: 'market', contractAction: a, contractPayload: {} }) })
-  assert.equal(classify('custom_json', sm('market_purchase'), 'active').prompt, false)
-  assert.equal(classify('custom_json', sm('gift_cards'), 'active').prompt, true)
+test('Splinterlands: only a COMPLETE market_purchase is silent', () => {
+  const sm = (a, p = {}) => ({ id: 'sm_market', required_auths: ['me'], json: JSON.stringify({ contractName: 'market', contractAction: a, contractPayload: p }) })
+  assert.equal(classify('custom_json', sm('market_purchase', { items: ['x'], currency: 'DEC' }), 'active').prompt, false)
+  assert.equal(classify('custom_json', sm('market_purchase', {}), 'active').prompt, true, 'incomplete purchase must prompt')
+  assert.equal(classify('custom_json', sm('gift_cards', { items: ['x'], currency: 'DEC' }), 'active').prompt, true)
 })
 
 test('unknown op is a prompt (safe default)', () => {
