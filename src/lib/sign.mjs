@@ -38,12 +38,19 @@ export function publicKeyOf(wif, prefix = 'STM') {
 // contract includes the derived public key so dApps can verify without a lookup.
 export async function signBuffer(message, wif) {
   const pk = privateKeyFromWif(wif)
-  const digest = await sha256(challengeBytes(message))
+  const digest = toBuffer(await sha256(challengeBytes(message)))
   return { signature: pk.sign(digest).customToString(), publicKey: pk.createPublic('STM').toString() }
 }
 
 export async function sha256(bytes) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+}
+
+// hive-tx's PrivateKey.sign() requires a Node Buffer (the polyfilled global), not a
+// plain Uint8Array. Wrap the WebCrypto digest accordingly.
+function toBuffer(u8) {
+  if (typeof Buffer !== 'undefined' && Buffer.from) return Buffer.from(u8)
+  return u8
 }
 
 // Graphene buffer signature: sign sha256(messageBytes) ONCE — the digest the
