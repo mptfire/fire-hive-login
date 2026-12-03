@@ -1,1 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="32" height="32" viewBox="0 0 32 32" role="img"><title>Fire Hive Login small icon</title><defs><linearGradient id="flame" x2=".25" y2="1"><stop stop-color="#ffb74d"/><stop offset="1" stop-color="#ff6a00"/></linearGradient><radialGradient id="halo"><stop stop-color="#ff6a00" stop-opacity=".24"/><stop offset="1" stop-color="#ff6a00" stop-opacity="0"/></radialGradient></defs><g transform="translate(0 0) scale(0.32)"><g id="Honeycomb" inkscape:groupmode="layer" inkscape:label="Honeycomb"><path d="M50 7 88 29V71L50 93 12 71V29Z" fill="#050811" stroke="#ffe2ae" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/></g><g id="Flame" inkscape:groupmode="layer" inkscape:label="Flame"><path d="M52 22C54 39 41 42 40 55 36 54 33 49 33 46 21 64 32 79 50 79 69 79 78 64 66 48 64 55 59 57 57 53 63 42 59 31 52 22Z" fill="url(#flame)" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/></g></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 100 100" role="img">
+  <title>Fire Hive Login</title>
+  <defs>
+    <linearGradient id="flame" x1="0%" y1="0%" x2="25%" y2="100%">
+      <stop offset="0%" stop-color="#ffb74d"/>
+      <stop offset="100%" stop-color="#ff6a00"/>
+    </linearGradient>
+  </defs>
+  <path d="M50 4 L95 27 V73 L50 96 L5 73 V27 Z" fill="#050811" stroke="#ffe2ae" stroke-width="7.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <g transform="translate(50 52) scale(1.26) translate(-50 -50.5)">
+    <path d="M52 22C54 39 41 42 40 55 36 54 33 49 33 46 21 64 32 79 50 79 69 79 78 64 66 48 64 55 59 57 57 53 63 42 59 31 52 22Z" fill="url(#flame)"/>
+  </g>
+</svg>
