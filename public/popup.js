@@ -1,32 +1,64 @@
-// Fire Hive Login — popup logic (status + saved-accounts confirmation).
+// Fire Hive Login — popup logic (status + saved-accounts confirmation + logout/login).
 const $ = (id) => document.getElementById(id)
 const send = (msg) => chrome.runtime.sendMessage(msg)
 
 const CLEAR_DEFAULT = 'Revoke — wipe keys from this browser'
-let clearArmed = false
-let clearArmTimer = null
+const clearControllers = []
 
-function resetClearArm() {
-  clearArmed = false
-  if (clearArmTimer) { clearTimeout(clearArmTimer); clearArmTimer = null }
-  $('btn-clear').textContent = CLEAR_DEFAULT
+function resetAllClearArms() {
+  for (const reset of clearControllers) reset()
 }
 
-function addBadge(text, isActive) {
-  const img = document.createElement('img')
-  img.className = 'badge-img'
-  img.src = isActive ? 'assets/fhl-badge-active.svg' : 'assets/fhl-badge-posting.svg'
-  img.alt = text
-  $('st-badges').appendChild(img)
+function wireClearButton(btn) {
+  let armed = false
+  let timer = null
+  const reset = () => {
+    armed = false
+    if (timer) { clearTimeout(timer); timer = null }
+    btn.textContent = CLEAR_DEFAULT
+  }
+  clearControllers.push(reset)
+  // Inline two-step confirm (window.confirm() can auto-close extension popups on Linux).
+  btn.addEventListener('click', async () => {
+    if (!armed) {
+      armed = true
+      btn.textContent = 'Click again to confirm wipe'
+      timer = setTimeout(reset, 5000)
+      return
+    }
+    reset()
+    await send({ type: 'FHL_RESET_VAULT' })
+    refresh()
+  })
+}
+
+function renderBadges(container, res) {
+  container.replaceChildren()
+  const add = (text, isActive) => {
+    const img = document.createElement('img')
+    img.className = 'badge-img'
+    img.src = isActive ? 'assets/fhl-badge-active.svg' : 'assets/fhl-badge-posting.svg'
+    img.alt = text
+    container.appendChild(img)
+  }
+  if (res.hasPosting) add('POSTING', false)
+  if (res.hasActive) add('ACTIVE', true)
+  if (!res.hasActive) {
+    const note = document.createElement('div')
+    note.className = 'hint'
+    note.textContent = 'Add the active key for transfers / power / Engine ops.'
+    container.appendChild(note)
+  }
 }
 
 async function refresh() {
-  resetClearArm()
-  $('build-id').textContent = 'build ' + (window.__FHL_BUILD_ID__ || 'dev')
+  resetAllClearArms()
+  $('build-id').textContent = 'Created by @mypathtofire · build ' + (window.__FHL_BUILD_ID__ || 'dev')
   const empty = $('no-keys')
   const saved = $('saved')
+  const loggedOut = $('logged-out')
   const broken = $('broken')
-  empty.classList.add('hidden'); saved.classList.add('hidden'); broken.classList.add('hidden')
+  empty.classList.add('hidden'); saved.classList.add('hidden'); loggedOut.classList.add('hidden'); broken.classList.add('hidden')
 
   let res = null
   try {
@@ -39,7 +71,7 @@ async function refresh() {
   // Build gate: if the answering worker is not this build, say so and offer nothing else.
   if (!res || !res.success || res.buildId !== window.__FHL_BUILD_ID__ || String(res.protocol) !== String(window.__FHL_PROTOCOL__)) {
     empty.classList.remove('hidden')
-    $('no-keys').querySelector('.hint').textContent = 'Reload Fire Hive Login in brave://extensions, then reopen this popup.'
+    $('no-keys').querySelector('.hint').textContent = 'Reload Fire Hive Login on your extensions page (brave://extensions or about:addons), then reopen.'
     $('btn-open-import-1').disabled = true
     return
   }
@@ -53,16 +85,12 @@ async function refresh() {
     if (res.hasPosting) roles.push('posting')
     if (res.hasActive) roles.push('active')
     $('st-keys').textContent = roles.join(' + ') + ' key' + (roles.length > 1 ? 's' : '') + ' — saved on this device'
-    $('st-badges').innerHTML = ''
-    if (res.hasPosting) addBadge('POSTING', false)
-    if (res.hasActive) addBadge('ACTIVE', true)
-    if (!res.hasActive) {
-      const note = document.createElement('div')
-      note.className = 'hint'
-      note.textContent = 'Add the active key for transfers / power / Engine ops.'
-      $('st-badges').appendChild(note)
-    }
-  } else if (res && res.success && res.state === 'unreadable') {
+    renderBadges($('st-badges'), res)
+  } else if (res.state === 'logged_out') {
+    loggedOut.classList.remove('hidden')
+    $('lo-user').textContent = '@' + res.username
+    renderBadges($('lo-badges'), res)
+  } else if (res.state === 'unreadable') {
     broken.classList.remove('hidden')
     $('broken-reason').textContent = res.reason || 'saved keys cannot be read — re-import required'
   } else {
@@ -83,19 +111,19 @@ function openImport() {
 $('btn-open-import-1').addEventListener('click', openImport)
 $('btn-open-import-2').addEventListener('click', openImport)
 $('btn-open-import-3').addEventListener('click', openImport)
+$('btn-open-import-4').addEventListener('click', openImport)
 
-// Inline two-step confirm (window.confirm() can auto-close extension popups on Linux/Brave).
-$('btn-clear').addEventListener('click', async () => {
-  if (!clearArmed) {
-    clearArmed = true
-    $('btn-clear').textContent = 'Click again to confirm wipe'
-    clearArmTimer = setTimeout(resetClearArm, 5000)
-    return
-  }
-  resetClearArm()
-  await send({ type: 'FHL_RESET_VAULT' })
+$('btn-logout').addEventListener('click', async () => {
+  await send({ type: 'FHL_LOGOUT' })
   refresh()
 })
+$('btn-login').addEventListener('click', async () => {
+  await send({ type: 'FHL_LOGIN' })
+  refresh()
+})
+
+wireClearButton($('btn-clear'))
+wireClearButton($('btn-clear-lo'))
 
 function reportError(e) {
   const msg = e && e.message ? e.message : String(e)

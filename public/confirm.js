@@ -7,6 +7,8 @@ const PAGE_BUILD = typeof window !== 'undefined' ? window.__FHL_BUILD_ID__ : und
 const PAGE_PROTOCOL = typeof window !== 'undefined' ? window.__FHL_PROTOCOL__ : undefined
 
 async function respond(approved) {
+  document.getElementById('approve').disabled = true
+  document.getElementById('deny').disabled = true
   if (token) {
     try {
       await chrome.runtime.sendMessage({ type: 'FHL_CONFIRM_RESULT', token, approved })
@@ -40,7 +42,7 @@ async function load() {
   document.getElementById('origin').textContent = 'Requested by: ' + res.origin
   document.getElementById('reason').textContent = res.reason
   document.getElementById('title').textContent = res.summary.title
-  document.getElementById('lines').innerHTML = ''
+  document.getElementById('lines').replaceChildren()
   for (const line of res.summary.lines) {
     const li = document.createElement('li')
     li.textContent = line

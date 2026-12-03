@@ -74,6 +74,20 @@ function challengeBytes(message) {
   return new TextEncoder().encode(String(message ?? ''))
 }
 
+export function signTransaction(txObj, wif) {
+  const t = tx()
+  const pk = privateKeyFromWif(wif)
+  const rawExp = txObj.expiration instanceof Date ? txObj.expiration.toISOString() : String(txObj.expiration || '')
+  const expiration = rawExp.split('.')[0].replace(/Z$/i, '')
+  const normalized = {
+    ...txObj,
+    extensions: Array.isArray(txObj.extensions) ? txObj.extensions : [],
+    expiration,
+  }
+  const trx = new t.Transaction(normalized)
+  return trx.sign(pk)
+}
+
 export async function signBroadcast(op, wif) {
   const t = tx()
   const pk = privateKeyFromWif(wif)

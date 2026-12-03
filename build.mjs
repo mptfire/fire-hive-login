@@ -25,8 +25,9 @@ const COMMON = {
   name: 'Fire Hive Login',
   short_name: 'FireHive',
   version: pkg.version,
+  author: '@mypathtofire',
   description: pkg.description,
-  permissions: ['storage', 'windows', 'tabs'],
+  permissions: ['storage'],
   host_permissions: ['https://api.hive.blog/*', 'https://api.deathwing.me/*', 'https://api.hive-api.arcange.eu/*'],
   action: {
     default_popup: 'public/popup.html',
@@ -69,6 +70,7 @@ const COMMON = {
 const TARGETS = {
   chromium: {
     ...COMMON,
+    permissions: ['storage', 'windows'],
     minimum_chrome_version: '111',
   },
   // Firefox MV3: event page. `importScripts` is unavailable there, so the vendor bundles
@@ -76,7 +78,13 @@ const TARGETS = {
   firefox: {
     ...COMMON,
     background: { scripts: ['vendor/buffer.js', 'vendor/hive-tx.min.js', 'background/sw.js'] },
-    browser_specific_settings: { gecko: { id: 'fire-hive-login@mptfire.local', strict_min_version: '128.0' } },
+    browser_specific_settings: {
+      gecko: {
+        id: 'fire-hive-login@mypathtofire.hive',
+        strict_min_version: '128.0',
+        data_collection_permissions: { required: ['none'] },
+      },
+    },
   },
 }
 

@@ -2,8 +2,8 @@
 // Keys never leave this context.
 
 import { classify, isAuthorityChange, requiredAuthority, fillEmptyOpAccount, validateOpSigner } from '../lib/policy.mjs'
-import { getStatus, saveKeys, loadKeys, clearKeys, isWellFormedWif, verifyWifChecksum } from '../lib/vault.mjs'
-import { signBroadcast, signBuffer, verifyKeyRole, fetchAccountAuthorities, fetchDynamicGlobalProperties } from '../lib/sign.mjs'
+import { getStatus, saveKeys, loadKeys, clearKeys, setLoggedOut, isWellFormedWif, verifyWifChecksum } from '../lib/vault.mjs'
+import { signBroadcast, signTransaction, signBuffer, verifyKeyRole, fetchAccountAuthorities, fetchDynamicGlobalProperties } from '../lib/sign.mjs'
 
 const BUILD_ID = typeof __FHL_BUILD_ID__ !== 'undefined' ? __FHL_BUILD_ID__ : 'dev'
 const PROTOCOL = typeof __FHL_PROTOCOL__ !== 'undefined' ? __FHL_PROTOCOL__ : 'dev'
@@ -105,6 +105,14 @@ function summarize(opName, opData, account) {
   }
 }
 
+function summarizeTx(ops, account) {
+  if (ops.length === 1) return summarize(ops[0][0], ops[0][1], account)
+  return {
+    title: `Sign transaction (${ops.length} operations)`,
+    lines: ops.map(([name, data], idx) => `${idx + 1}. ${summarize(name, data, account).title}`),
+  }
+}
+
 function closeWindowBestEffort(winId) {
   if (typeof winId !== 'number' || !chrome.windows || typeof chrome.windows.remove !== 'function') return
   try {
@@ -126,14 +134,14 @@ function cleanupConfirm(token) {
   return p
 }
 
-function askConfirm(op, reason, requesterTabId, origin, displayOpData = null) {
+function askConfirm(op, reason, requesterTabId, origin, displayOpData = null, summaryOverride = null) {
   return new Promise((resolve) => {
     const token = Array.from(crypto.getRandomValues(new Uint8Array(24))).map(b => b.toString(16).padStart(2, '0')).join('')
     const d = op[1] || {}
     const sd = displayOpData || d
     const account = d.from || d.account || d.delegator || d.voter || (d.required_auths || [])[0] || (d.required_posting_auths || [])[0] || '?'
     const entry = {
-      resolve, reason, summary: summarize(op[0], sd, account), opRaw: op,
+      resolve, reason, summary: summaryOverride || summarize(op[0], sd, account), opRaw: op,
       requesterTabId, vaultRev: vaultRevision, origin: origin || 'unknown origin',
       expires: Date.now() + CONFIRM_TTL_MS, windowId: null, onRemoved: null, timer: null,
     }
@@ -146,15 +154,17 @@ function askConfirm(op, reason, requesterTabId, origin, displayOpData = null) {
       }
     }, CONFIRM_TTL_MS + 500)
 
+    // Omit `focused` from windows.create (throws schema error in Firefox); focus via update() instead.
     chrome.windows.create({
       url: chrome.runtime.getURL('public/confirm.html') + '?t=' + token,
-      type: 'popup', width: 460, height: 440, focused: true,
+      type: 'popup', width: 460, height: 440,
     }, (win) => {
       if ((chrome.runtime && chrome.runtime.lastError) || !win || typeof win.id !== 'number') {
         const p = cleanupConfirm(token)
         if (p) p.resolve({ approved: false, why: 'window_failed' })
         return
       }
+      try { chrome.windows.update && chrome.windows.update(win.id, { focused: true }, () => { void chrome.runtime.lastError }) } catch {}
       const p = pending.get(token)
       if (!p) { closeWindowBestEffort(win.id); return }
       p.windowId = win.id
@@ -302,6 +312,17 @@ async function route(msg, sender) {
       vaultRevision++; cancelPending('vault reset')
       return { cleared: true }
     }
+
+    if (type === 'FHL_LOGOUT') {
+      await setLoggedOut(true)
+      vaultRevision++; cancelPending('logged out')
+      return publicStatus()
+    }
+
+    if (type === 'FHL_LOGIN') {
+      await setLoggedOut(false)
+      return publicStatus()
+    }
   }
 
   // ---- signing: ONLY from the content script (dApp tab) ----
@@ -383,6 +404,77 @@ async function route(msg, sender) {
       const fresh = await loadKeys()
       if (fresh.username !== keys.username || !fresh[authority]) throw { code: 'MISSING_KEY', message: 'keys changed during approval' }
       const result = await signBroadcast([opName, opData], fresh[authority])
+      return { result, username: fresh.username }
+    }
+
+    if (type === 'FHL_SIGN_TX') {
+      assertSigner()
+      const { tx, username, authority } = msg
+      const role = authority === 'active' ? 'active' : authority === 'posting' ? 'posting' : null
+      if (!role) throw { code: 'BAD_ROLE', message: `unsupported key role "${authority}"` }
+      if (!tx || typeof tx !== 'object' || !Array.isArray(tx.operations) || tx.operations.length === 0) {
+        throw { code: 'BAD_OP', message: 'tx must include a non-empty operations array' }
+      }
+      if (!Number.isFinite(Number(tx.ref_block_num)) || !Number.isFinite(Number(tx.ref_block_prefix)) || !tx.expiration) {
+        throw { code: 'BAD_OP', message: 'tx is missing block header or expiration fields' }
+      }
+      const keys = await loadKeys()
+      const reqUser = username == null ? '' : String(username).trim()
+      if (reqUser && keys.username !== reqUser) {
+        throw { code: 'ACCOUNT_MISMATCH', message: `vault holds @${keys.username}, request is for @${reqUser}` }
+      }
+      if (!keys[role]) throw { code: 'MISSING_KEY', message: `this tx needs the ${role} key, which is not imported` }
+
+      const normalizedOps = []
+      let needsPrompt = false
+      let promptReason = ''
+      for (const rawOp of tx.operations) {
+        if (!Array.isArray(rawOp) || rawOp.length !== 2 || typeof rawOp[0] !== 'string' || !rawOp[1] || typeof rawOp[1] !== 'object') {
+          throw { code: 'BAD_OP', message: 'each tx operation must be [name, data]' }
+        }
+        const opName = rawOp[0]
+        let opData = { ...rawOp[1] }
+        if (isAuthorityChange(opName, opData)) {
+          throw { code: 'BLOCKED_AUTHORITY_CHANGE', message: 'Fire Hive Login never signs authority changes — use your owner key from KeePassXC' }
+        }
+        const opAuth = requiredAuthority(opName, opData)
+        if (opAuth === 'unknown') throw { code: 'UNKNOWN_AUTHORITY', message: `cannot establish which key "${opName}" needs — refusing` }
+        if (opAuth === 'active' && role !== 'active') {
+          throw { code: 'ROLE_MISMATCH', message: `operation "${opName}" requires active key, not posting` }
+        }
+        if ((opName === 'transfer' || opName === 'transfer_to_savings' || opName === 'transfer_from_savings')
+          && typeof opData.memo === 'string' && opData.memo.startsWith('#')) {
+          throw { code: 'UNSUPPORTED', message: 'Encrypted memos (#...) are not supported — Fire Hive Login does not hold memo keys.' }
+        }
+        if (!reqUser) opData = fillEmptyOpAccount(opName, opData, keys.username)
+        const signerCheck = validateOpSigner(opName, opData, keys.username)
+        if (!signerCheck.ok) throw { code: 'SIGNER_MISMATCH', message: signerCheck.reason }
+
+        const decision = classify(opName, opData, role, keys.username)
+        if (decision.prompt) {
+          needsPrompt = true
+          if (!promptReason) promptReason = decision.reason
+        }
+        normalizedOps.push([opName, opData])
+      }
+      if (role === 'active' && normalizedOps.length > 1) {
+        needsPrompt = true
+        if (!promptReason) promptReason = `multi-operation active transaction (${normalizedOps.length} ops)`
+      }
+
+      if (needsPrompt) {
+        const origin = sender.tab.url ? new URL(sender.tab.url).origin : 'unknown origin'
+        const confirmOp = normalizedOps.length === 1
+          ? normalizedOps[0]
+          : ['signTx', { account: keys.username, operations: normalizedOps }]
+        const summary = summarizeTx(normalizedOps, keys.username)
+        const d = await askConfirm(confirmOp, promptReason, sender.tab.id, origin, null, summary)
+        if (!d.approved) throw { code: 'USER_DENIED', message: `user denied the operation (${d.why})` }
+        if (d.vaultRev !== vaultRevision) throw { code: 'STALE_REQUEST', message: 'keys changed while the prompt was open — request cancelled' }
+      }
+      const fresh = await loadKeys()
+      if (fresh.username !== keys.username || !fresh[role]) throw { code: 'MISSING_KEY', message: 'keys changed during approval' }
+      const result = signTransaction({ ...tx, operations: normalizedOps }, fresh[role])
       return { result, username: fresh.username }
     }
   }

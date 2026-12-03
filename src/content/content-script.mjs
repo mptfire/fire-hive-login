@@ -152,6 +152,26 @@
       return
     }
 
+    if (req.type === 'signTx') {
+      const role = String(req.method || 'Posting').toLowerCase()
+      if (role !== 'posting' && role !== 'active') {
+        send(req, { success: false, error: 'unsupported', result: null, message: `Key role "${req.method}" is not supported (Posting/Active only).` })
+        return
+      }
+      chrome.runtime.sendMessage({ type: 'FHL_SIGN_TX', username: req.username || null, tx: req.tx, authority: role }, (res) => {
+        if (chrome.runtime && chrome.runtime.lastError) {
+          send(req, { success: false, error: 'runtime_error', result: null, message: chrome.runtime.lastError.message })
+          return
+        }
+        if (res && res.success) {
+          send(req, { success: true, result: res.result, username: res.username, message: 'Transaction signed.' })
+        } else {
+          send(req, { success: false, error: (res && res.error) || 'error', result: null, message: (res && res.message) || 'Signing failed.' })
+        }
+      })
+      return
+    }
+
     const built = buildOp(req)
     if (!built || built.error) {
       send(req, { success: false, error: (built && built.error) || 'unsupported', result: null, message: (built && built.message) || `Unsupported request type "${req.type}".` })

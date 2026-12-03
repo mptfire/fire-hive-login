@@ -18,7 +18,7 @@ function setEditable(on) {
 }
 
 function reloadInstruction(where) {
-  $(where).textContent = 'Reload Fire Hive Login in brave://extensions, then reopen Manage keys.'
+  $(where).textContent = 'Reload Fire Hive Login on your extensions page (brave://extensions or about:addons), then reopen Manage keys.'
 }
 
 function clearSecrets() { $('in-posting').value = ''; $('in-active').value = '' }
@@ -129,6 +129,7 @@ $('import-form').addEventListener('submit', async (e) => {
     if (res && res.success) {
       clearSecrets()
       $('ok').textContent = `Saved @${res.username} (${res.activeSaved ? 'posting + active' : 'posting'}) — verified on-chain and read back. You can close this tab.`
+      $('cancel').textContent = 'Close'
       await loadCurrent({ preserveOk: true })
     } else if (res && (res.error === 'PROTOCOL_MISMATCH')) {
       $('ok').textContent = ''
@@ -146,7 +147,23 @@ $('import-form').addEventListener('submit', async (e) => {
   }
 })
 
-$('cancel').addEventListener('click', () => window.close())
+for (const id of ['in-user', 'in-posting', 'in-active']) {
+  $(id).addEventListener('input', () => { $('cancel').textContent = 'Cancel' })
+}
+
+$('cancel').addEventListener('click', () => {
+  try {
+    chrome.tabs.getCurrent((tab) => {
+      if (!chrome.runtime.lastError && tab && tab.id !== undefined) {
+        chrome.tabs.remove(tab.id)
+      } else {
+        window.close()
+      }
+    })
+  } catch {
+    window.close()
+  }
+})
 
 $('btn-reset').addEventListener('click', async () => {
   if (!compatible) { reloadInstruction('err'); return }

@@ -1,6 +1,7 @@
 {
   "name": "fire-hive-login",
-  "version": "0.1.6",
+  "version": "0.1.7",
+  "author": "@mypathtofire",
   "description": "Hive signing extension: posting+active, device-bound vault, zero-friction (prompts only on funds-out ops)",
   "license": "MIT",
   "type": "module",
@@ -18,6 +19,6 @@
   },
   "dependencies": {
     "buffer": "^5.7.1",
-    "hive-tx": "github:hive-keychain/hive-tx-js"
+    "hive-tx": "https://github.com/hive-keychain/hive-tx-js/archive/009218bfabb2c5b498100aa7660f189508c53f3c.tar.gz"
   }
 }

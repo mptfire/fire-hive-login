@@ -55,6 +55,7 @@ function boot(code, indexedDB, options = {}) {
 
   const windows = {
     create: (opts, cb) => {
+      windows._lastCreateOpts = opts;
       const winId = 202;
       const u = new URL(opts.url);
       const token = u.searchParams.get('t');
@@ -83,6 +84,7 @@ function boot(code, indexedDB, options = {}) {
         }, 0);
       }
     },
+    update: (_id, _upd, cb) => { cb && cb(); },
     onRemoved: { listeners: [], addListener(f) { this.listeners.push(f); }, removeListener(f) { this.listeners = this.listeners.filter(x => x !== f); } },
     remove: () => {},
   };
@@ -232,7 +234,7 @@ async function main() {
 
   // ---- status carries public metadata + build identity ----
   const st = await W({ type: 'FHL_STATUS' });
-  check('STATUS returns buildId + protocol', typeof st.buildId === 'string' && st.buildId.startsWith('0.1.6+') && st.protocol === '2', `${st.buildId}/${st.protocol}`);
+  check('STATUS returns buildId + protocol', typeof st.buildId === 'string' && st.buildId.startsWith('0.1.7+') && st.protocol === '2', `${st.buildId}/${st.protocol}`);
   check('STATUS detects corrupt IDB wrapKey as unreadable', st.state === 'unreadable');
   check('STATUS legacy distinguishes marker vs ciphertext', st.legacy && st.legacy.ciphertext === true, JSON.stringify(st.legacy));
 
@@ -388,16 +390,96 @@ async function main() {
     savDep.success === true && opDep[0] === 'transfer_to_savings' &&
     savWith.success === true && opWith[0] === 'transfer_from_savings' && typeof opWith[1].request_id === 'number');
 
-  // 10. RPC failover + chain rejection
+  // 10. requestSignTx (Splinterlands / dApp pre-built tx signing without broadcasting)
+  H.setRpcBehavior('ok');
+  const countBeforeSignTx = H.broadcasts.length;
+  const postingTx = {
+    ref_block_num: 1234,
+    ref_block_prefix: 567890,
+    expiration: '2026-12-03T23:59:00.000Z',
+    operations: [['custom_json', { id: 'sm_battle', required_auths: [], required_posting_auths: [fixture.name], json: '{"match":"1"}' }]],
+  };
+  const signTxPost = await callBridge('requestSignTx', fixture.name, postingTx, 'Posting');
+  check('bridge requestSignTx (posting, silent, .000Z expiration) signs without broadcasting',
+    signTxPost.success === true && signTxPost.error === null && Array.isArray(signTxPost.result.signatures) &&
+    signTxPost.result.signatures[0].length === 130 && H.broadcasts.length === countBeforeSignTx);
+
+  H.setConfirmMode('approve');
+  const activeTx = {
+    ref_block_num: 1234,
+    ref_block_prefix: 567890,
+    expiration: '2026-12-03T23:59:00',
+    extensions: [],
+    operations: [['transfer', { from: fixture.name, to: 'bob', amount: '1.000 HIVE', memo: '' }]],
+  };
+  const signTxActive = await callBridge('requestSignTx', fixture.name, activeTx, 'Active');
+  check('bridge requestSignTx (active transfer) prompts and signs without broadcasting',
+    signTxActive.success === true && signTxActive.result.signatures.length === 1 &&
+    H.broadcasts.length === countBeforeSignTx && !('focused' in H.windows._lastCreateOpts));
+
+  const authChangeTx = {
+    ref_block_num: 1234, ref_block_prefix: 567890, expiration: '2026-12-03T23:59:00', extensions: [],
+    operations: [['account_update', { account: fixture.name, active: { weight_threshold: 1, account_auths: [], key_auths: [] }, memo_key: fixture.memo_key, json_metadata: '{}' }]],
+  };
+  const signTxAuth = await callBridge('requestSignTx', fixture.name, authChangeTx, 'Active');
+  check('bridge requestSignTx blocks authority changes', signTxAuth.success === false && signTxAuth.error === 'BLOCKED_AUTHORITY_CHANGE');
+
+  const memoTx = {
+    ref_block_num: 1234, ref_block_prefix: 567890, expiration: '2026-12-03T23:59:00', extensions: [],
+    operations: [['transfer', { from: fixture.name, to: 'bob', amount: '1.000 HIVE', memo: '#secret' }]],
+  };
+  const signTxMemo = await callBridge('requestSignTx', fixture.name, memoTx, 'Active');
+  check('bridge requestSignTx refuses #memo explicitly', signTxMemo.success === false && signTxMemo.error === 'UNSUPPORTED');
+
+  const foreignTx = {
+    ref_block_num: 1234, ref_block_prefix: 567890, expiration: '2026-12-03T23:59:00', extensions: [],
+    operations: [['vote', { voter: 'mallory', author: 'bob', permlink: 'hi', weight: 1000 }]],
+  };
+  const signTxForeign = await callBridge('requestSignTx', null, foreignTx, 'Posting');
+  check('bridge requestSignTx rejects foreign op signer', signTxForeign.success === false && signTxForeign.error === 'SIGNER_MISMATCH');
+
+  H.setConfirmMode('deny');
+  const multiActiveTx = {
+    ref_block_num: 1234, ref_block_prefix: 567890, expiration: '2026-12-03T23:59:00', extensions: [],
+    operations: [
+      ['custom_json', { id: 'ssc-mainnet-hive', required_auths: [fixture.name], required_posting_auths: [], json: JSON.stringify({ contractName: 'tokens', contractAction: 'stake', contractPayload: { to: fixture.name, symbol: 'SPS', quantity: '1' } }) }],
+      ['custom_json', { id: 'ssc-mainnet-hive', required_auths: [fixture.name], required_posting_auths: [], json: JSON.stringify({ contractName: 'tokens', contractAction: 'stake', contractPayload: { to: fixture.name, symbol: 'DEC', quantity: '1' } }) }],
+    ],
+  };
+  const signTxMulti = await callBridge('requestSignTx', fixture.name, multiActiveTx, 'Active');
+  check('bridge requestSignTx multi-op active always prompts', signTxMulti.success === false && signTxMulti.error === 'USER_DENIED');
+
+  // 11. Log out / pause signing + log back in (survives worker restart)
+  const loStatus = await W({ type: 'FHL_LOGOUT' });
+  check('FHL_LOGOUT sets state to logged_out while keeping account info', loStatus.state === 'logged_out' && loStatus.username === fixture.name);
+  const loBuf = await callBridge('requestSignBuffer', fixture.name, 'login-while-paused', 'Posting');
+  const loTx = await callBridge('requestSignTx', fixture.name, postingTx, 'Posting');
+  const loCj = await callBridge('requestCustomJson', fixture.name, 'sm_battle', 'Posting', '{}', 'Battle');
+  check('logged_out refuses signBuffer, signTx, and custom_json with LOGGED_OUT',
+    loBuf.success === false && loBuf.error === 'LOGGED_OUT' &&
+    loTx.success === false && loTx.error === 'LOGGED_OUT' &&
+    loCj.success === false && loCj.error === 'LOGGED_OUT');
+
+  // Restart worker while logged out: state persists, then FHL_LOGIN restores signing
+  H = boot(current, db, { legacy: false });
+  W = H.call;
+  const page2 = mountPage(H);
+  const persistedLo = await W({ type: 'FHL_STATUS' });
+  check('logged_out state persists across worker restart', persistedLo.state === 'logged_out');
+  const liStatus = await W({ type: 'FHL_LOGIN' });
+  const resumedBuf = await page2.callBridge('requestSignBuffer', fixture.name, 'login-resumed', 'Posting');
+  check('FHL_LOGIN restores ready state and signing works again', liStatus.state === 'ready' && resumedBuf.success === true);
+
+  // 12. RPC failover + chain rejection
   H.setRpcBehavior('failover');
-  const failOverRes = await callBridge('requestVote', fixture.name, 'hello', 'stoodkev', 5000);
+  const failOverRes = await page2.callBridge('requestVote', fixture.name, 'hello', 'stoodkev', 5000);
   const lastVote = H.broadcasts[H.broadcasts.length - 1];
   check('RPC failover falls back to secondary node on network error',
     failOverRes.success === true && lastVote.url.includes('api.deathwing.me'));
 
   H.setRpcBehavior('reject');
   const callsBeforeReject = H.rpcCalls.length;
-  const rejectRes = await callBridge('requestVote', fixture.name, 'hello', 'stoodkev', 5000);
+  const rejectRes = await page2.callBridge('requestVote', fixture.name, 'hello', 'stoodkev', 5000);
   const rejectBroadcasts = H.rpcCalls.slice(callsBeforeReject).filter(c => c.method === 'condenser_api.broadcast_transaction');
   check('RPC chain rejection fails immediately without retrying secondary nodes',
     rejectRes.success === false && rejectRes.error === 'BROADCAST_REJECTED' && rejectBroadcasts.length === 1);

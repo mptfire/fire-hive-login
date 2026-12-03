@@ -15,8 +15,9 @@
 const DB_NAME = 'fhl-vault'
 const DB_VERSION = 1
 const STORE = 'vault'
-const REC_KEY = 'wrapKey'      // CryptoKey (non-extractable)
-const REC_DATA = 'ciphertext'  // { iv: Uint8Array, ct: Uint8Array }
+const REC_KEY = 'wrapKey'         // CryptoKey (non-extractable)
+const REC_DATA = 'ciphertext'     // { iv: Uint8Array, ct: Uint8Array }
+const REC_LOGGED_OUT = 'loggedOut' // boolean: signing paused without wiping keys
 const LEGACY_WRAP = 'fhl_wrap_v1' // malformed chrome.storage.local entry from v0.1.3
 const LEGACY_DATA = 'fhl_vault_v1'
 
@@ -105,6 +106,7 @@ export async function saveKeys({ username, posting, active }) {
         throw new VaultError('VAULT_VERIFY', 'vault pre-write check failed')
       }
       await idbPut(db, REC_DATA, blob)
+      await idbPut(db, REC_LOGGED_OUT, false)
       // Verify by a genuine fresh read + decrypt before reporting success.
       const check = await readVault(db)
       if (check.state !== 'ready' || check.keys.username !== username) {
@@ -123,13 +125,17 @@ export async function saveKeys({ username, posting, active }) {
 }
 
 async function readVault(db) {
-  const [key, blob] = [await idbGet(db, REC_KEY), await idbGet(db, REC_DATA)]
+  const [key, blob, loggedOut] = [
+    await idbGet(db, REC_KEY),
+    await idbGet(db, REC_DATA),
+    await idbGet(db, REC_LOGGED_OUT),
+  ]
   if (!blob) return { state: 'empty', keys: null }
   if (!(key instanceof CryptoKey)) return { state: 'unreadable', keys: null, reason: 'wrap key missing or malformed' }
   try {
     const payload = JSON.parse(await decryptWith(key, blob))
     return {
-      state: 'ready',
+      state: loggedOut === true ? 'logged_out' : 'ready',
       keys: { username: payload.username, posting: payload.posting, active: payload.active || null },
     }
   } catch (e) {
@@ -148,10 +154,33 @@ export async function getStatus() {
   }
 }
 
+export async function setLoggedOut(flag) {
+  const run = async () => {
+    const db = await openDb()
+    try {
+      const v = await readVault(db)
+      if (v.state === 'empty') throw new VaultError('NO_KEYS', 'no keys imported')
+      if (v.state === 'unreadable') throw new VaultError('VAULT_UNREADABLE', v.reason || 'vault unreadable — re-import required')
+      await idbPut(db, REC_LOGGED_OUT, Boolean(flag))
+      return true
+    } finally {
+      db.close()
+    }
+  }
+  const p = writeChain.then(run, run)
+  writeChain = p.catch(() => {})
+  return p
+}
+
 // Signed with the key AFTER approval; caller must not hold WIFs across a prompt.
 export async function loadKeys() {
   const db = await openDb()
   try {
+    const [blob, loggedOut] = [await idbGet(db, REC_DATA), await idbGet(db, REC_LOGGED_OUT)]
+    if (!blob) throw new VaultError('NO_KEYS', 'no keys imported')
+    if (loggedOut === true) {
+      throw new VaultError('LOGGED_OUT', 'Fire Hive Login is logged out — open the extension popup to log back in')
+    }
     const v = await readVault(db)
     if (v.state === 'empty') throw new VaultError('NO_KEYS', 'no keys imported')
     if (v.state !== 'ready') throw new VaultError('VAULT_UNREADABLE', v.reason || 'vault unreadable — re-import required')
