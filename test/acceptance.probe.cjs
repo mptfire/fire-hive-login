@@ -235,7 +235,7 @@ async function main() {
 
   // ---- status carries public metadata + build identity ----
   const st = await W({ type: 'FHL_STATUS' });
-  check('STATUS returns buildId + protocol', typeof st.buildId === 'string' && st.buildId.startsWith('0.1.8+') && st.protocol === '2', `${st.buildId}/${st.protocol}`);
+  check('STATUS returns buildId + protocol', typeof st.buildId === 'string' && st.buildId.startsWith('0.2.0+') && st.protocol === '2', `${st.buildId}/${st.protocol}`);
   check('STATUS detects corrupt IDB wrapKey as unreadable', st.state === 'unreadable');
   check('STATUS legacy distinguishes marker vs ciphertext', st.legacy && st.legacy.ciphertext === true, JSON.stringify(st.legacy));
 

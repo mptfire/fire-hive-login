@@ -1,7 +1,12 @@
 {
   "name": "fire-hive-login",
-  "version": "0.1.8",
+  "version": "0.2.0",
   "author": "@mypathtofire",
+  "homepage": "https://github.com/mptfire/fire-hive-login",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mptfire/fire-hive-login.git"
+  },
   "description": "Hive signing extension: posting+active, device-bound vault, zero-friction (prompts only on funds-out ops)",
   "license": "MIT",
   "type": "module",
