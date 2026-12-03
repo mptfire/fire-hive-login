@@ -28,12 +28,15 @@ function busy(on) {
   $('cancel').disabled = on
 }
 
-async function loadCurrent() {
+async function loadCurrent({ preserveOk = false } = {}) {
   setEditable(false)
+  $('build-id').textContent = PAGE_BUILD || 'dev'
   $('cur-user').textContent = 'checking…'
   $('cur-keys').textContent = ''
-  $('err').textContent = ''
-  $('ok').textContent = ''
+  if (!preserveOk) {
+    $('err').textContent = ''
+    $('ok').textContent = ''
+  }
 
   let res = null
   try {
@@ -72,6 +75,7 @@ function showState(s) {
   const recover = $('recover')
   recover.classList.add('hidden')
   cur.classList.remove('bad')
+  cur.querySelectorAll('.legacy-note').forEach((el) => el.remove())
 
   if (s.state === 'ready') {
     const roles = [s.hasPosting && 'posting', s.hasActive && 'active'].filter(Boolean)
@@ -79,7 +83,7 @@ function showState(s) {
     $('cur-keys').textContent = roles.join(' + ') + ' key' + (roles.length > 1 ? 's' : '') + ' saved'
     $('in-user').value = s.username
     if (s.legacy && s.legacy.ciphertext) {
-      const n = document.createElement('div'); n.className = 'hint'
+      const n = document.createElement('div'); n.className = 'hint legacy-note'
       n.textContent = 'An unreadable vault from an older version also exists. Saving new keys replaces it.'
       cur.appendChild(n)
     }
@@ -109,8 +113,8 @@ $('import-form').addEventListener('submit', async (e) => {
     const username = $('in-user').value.trim().toLowerCase()
     const posting = $('in-posting').value.trim()
     const active = $('in-active').value.trim()
-    if (!/^[a-z0-9.-]{3,16}$/.test(username)) { $('err').textContent = 'Invalid username.'; return }
-    if (!posting) { $('err').textContent = 'Posting key is required.'; return }
+    if (!/^[a-z0-9.-]{3,16}$/.test(username)) { $('err').textContent = 'Invalid username.'; $('ok').textContent = ''; return }
+    if (!posting) { $('err').textContent = 'Posting key is required.'; $('ok').textContent = ''; return }
 
     let res = null
     try {
@@ -125,6 +129,7 @@ $('import-form').addEventListener('submit', async (e) => {
     if (res && res.success) {
       clearSecrets()
       $('ok').textContent = `Saved @${res.username} (${res.activeSaved ? 'posting + active' : 'posting'}) — verified on-chain and read back. You can close this tab.`
+      await loadCurrent({ preserveOk: true })
     } else if (res && (res.error === 'PROTOCOL_MISMATCH')) {
       $('ok').textContent = ''
       reloadInstruction('err')

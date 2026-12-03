@@ -1,8 +1,30 @@
 # Notice
 
-Fire Hive Login reuses design and API conventions from
+Fire Hive Login reuses design, API conventions, and the public page bridge from
 **hive-keychain-extension** (MIT License, Copyright (c) 2023 Hive Keychain Ltd., author stoodkev)
-and the **hive-tx-js** signing library (MIT, hive-keychain org), used as a dependency.
+and the **hive-tx-js** signing library (MIT License, hive-keychain org), used as a dependency.
 
-No source files were copied verbatim; the `window.hive_keychain` request/response shape and
-Hive operation serialization follow their published interfaces so existing dApps work unmodified.
+Specifically, `src/content/hive_keychain.js` embeds the upstream `hive_keychain.js`
+public bridge wrapped in a non-overwriting guard so existing providers are preserved.
+
+Upstream MIT License notice for `hive_keychain.js` (hive-keychain-extension):
+
+> Copyright (c) 2023 Hive Keychain Ltd.
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.

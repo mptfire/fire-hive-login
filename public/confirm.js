@@ -3,15 +3,37 @@
 const q = new URLSearchParams(location.search)
 const token = q.get('t')
 
+const PAGE_BUILD = typeof window !== 'undefined' ? window.__FHL_BUILD_ID__ : undefined
+const PAGE_PROTOCOL = typeof window !== 'undefined' ? window.__FHL_PROTOCOL__ : undefined
+
 async function respond(approved) {
-  await chrome.runtime.sendMessage({ type: 'FHL_CONFIRM_RESULT', approved })
+  if (token) {
+    try {
+      await chrome.runtime.sendMessage({ type: 'FHL_CONFIRM_RESULT', token, approved })
+    } catch {}
+  }
   window.close()
 }
 
 async function load() {
-  const res = await chrome.runtime.sendMessage({ type: 'FHL_CONFIRM_DETAILS' })
+  if (!token) {
+    document.getElementById('reason').textContent = 'Missing confirmation token.'
+    document.getElementById('approve').disabled = true
+    return
+  }
+  let res = null
+  try {
+    res = await chrome.runtime.sendMessage({ type: 'FHL_CONFIRM_DETAILS', token })
+  } catch {
+    res = null
+  }
   if (!res || !res.success) {
     document.getElementById('reason').textContent = 'This confirmation is no longer valid.'
+    document.getElementById('approve').disabled = true
+    return
+  }
+  if (PAGE_BUILD && res.buildId && (res.buildId !== PAGE_BUILD || String(res.protocol) !== String(PAGE_PROTOCOL))) {
+    document.getElementById('reason').textContent = 'Signer build mismatch — reload Fire Hive Login and retry.'
     document.getElementById('approve').disabled = true
     return
   }
@@ -24,11 +46,7 @@ async function load() {
     li.textContent = line
     document.getElementById('lines').appendChild(li)
   }
-  const raw = document.getElementById('raw')
-  raw.textContent = JSON.stringify(res.opRaw, null, 2)
-  document.getElementById('toggle-raw').addEventListener('click', () => {
-    raw.classList.toggle('hidden')
-  })
+  document.getElementById('raw').textContent = JSON.stringify(res.opRaw, null, 2)
 }
 
 document.getElementById('approve').addEventListener('click', () => respond(true))

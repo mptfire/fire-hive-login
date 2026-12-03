@@ -7,11 +7,12 @@
 //   gives the Graphene sig hex ("1f.."/"1g..") that Hive's signBuffer convention uses.
 //
 // Buffer signing (login challenges) follows the Graphene rule:
-//   sig = sign(sha256(sha256(buf)))  — same as hive-js Signature.signBuffer.
+//   sig = sign(sha256(buf))  — single SHA-256 over decoded bytes, matching hive-js Signature.signBuffer.
+
+import { verifyWifChecksum } from './vault.mjs'
 
 /* global hiveTx */
-const RPC_NODES = ['https://api.hive.blog', 'https://api.deathwing.me', 'https://api.hive-api.arcange.eu']
-const HIVE_CHAIN_ID = 'beeab0d0000000000000000000000000000000000000000000000000000000000'
+export const RPC_NODES = ['https://api.hive.blog', 'https://api.deathwing.me', 'https://api.hive-api.arcange.eu']
 
 export class SignError extends Error {
   constructor(code, message) { super(message); this.code = code }
@@ -73,67 +74,92 @@ function challengeBytes(message) {
   return new TextEncoder().encode(String(message ?? ''))
 }
 
-export async function signBufferHex(message, wif) {
-  const digest = await sha256(challengeBytes(message))
-  return privateKeyFromWif(wif).sign(digest).customToString()
-}
-
 export async function signBroadcast(op, wif) {
   const t = tx()
-  const trx = new t.Transaction()
-  await trx.create([op])
-  trx.sign(privateKeyFromWif(wif))      // sync in hive-tx 4.x
-  const result = await trx.broadcast(RPC_NODES[0])
-  if (result && result.error) {
-    throw new SignError('BROADCAST_REJECTED', `network rejected the transaction: ${JSON.stringify(result.error).slice(0, 200)}`)
-  }
-  if (!result || !result.result) {
-    throw new SignError('BROADCAST_UNKNOWN', 'broadcast returned no result')
-  }
-  return result
-}
-
-// ---- account authority verification (public chain data only) ----
-export async function fetchAccountAuthorities(username) {
-  const body = {
-    jsonrpc: '2.0', method: 'condenser_api.get_accounts', params: [[username]], id: 1,
-  }
+  const pk = privateKeyFromWif(wif)
   let lastErr
   for (const node of RPC_NODES) {
     try {
-      const res = await fetch(node, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-        signal: AbortSignal.timeout(8000),
-      })
-      if (!res.ok) { lastErr = new Error(`HTTP ${res.status}`); continue }
-      const j = await res.json()
-      if (j.error) { lastErr = new Error(j.error.message || 'rpc error'); continue }
-      const acct = j.result && j.result[0]
-      if (!acct) throw new SignError('ACCOUNT_NOT_FOUND', `account @${username} not found`)
-      return acct
+      t.config.node = node
+      const trx = new t.Transaction()
+      await trx.create([op])
+      trx.sign(pk) // sync in hive-tx 4.x
+      const res = await trx.broadcast(node)
+      if (res && res.error) {
+        throw new SignError('BROADCAST_REJECTED', `network rejected the transaction: ${JSON.stringify(res.error).slice(0, 200)}`)
+      }
+      if (!res || !res.result) {
+        throw new SignError('BROADCAST_UNKNOWN', 'broadcast returned no result')
+      }
+      const txId = res.result.tx_id || trx.txId || null
+      return { id: txId, tx_id: txId, status: res.result.status || 'broadcasted' }
     } catch (e) {
-      if (e instanceof SignError) throw e
+      if (e instanceof SignError && e.code === 'BROADCAST_REJECTED') throw e
       lastErr = e
     }
   }
   throw new SignError('RPC_UNAVAILABLE', `could not reach Hive: ${lastErr && lastErr.message}`)
 }
 
-function keyAuthsToSet(auth) {
-  const out = new Set()
-  for (const [pub] of (auth && auth.key_auths) || []) out.add(pub)
+async function fetchJsonRpc(method, params) {
+  const body = JSON.stringify({ jsonrpc: '2.0', method, params, id: 1 })
+  let lastErr
+  for (const node of RPC_NODES) {
+    try {
+      const res = await fetch(node, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+        signal: AbortSignal.timeout(8000),
+      })
+      if (!res.ok) { lastErr = new Error(`HTTP ${res.status}`); continue }
+      const j = await res.json()
+      if (j.error) { lastErr = new Error(j.error.message || 'rpc error'); continue }
+      return j.result
+    } catch (e) {
+      lastErr = e
+    }
+  }
+  throw new SignError('RPC_UNAVAILABLE', `could not reach Hive: ${lastErr && lastErr.message}`)
+}
+
+// ---- account authority verification (public chain data only) ----
+export async function fetchAccountAuthorities(username) {
+  const result = await fetchJsonRpc('condenser_api.get_accounts', [[username]])
+  const acct = result && result[0]
+  if (!acct) throw new SignError('ACCOUNT_NOT_FOUND', `account @${username} not found`)
+  return acct
+}
+
+export async function fetchDynamicGlobalProperties() {
+  const props = await fetchJsonRpc('condenser_api.get_dynamic_global_properties', [])
+  if (!props || !props.total_vesting_fund_hive || !props.total_vesting_shares) {
+    throw new SignError('RPC_UNAVAILABLE', 'dynamic global properties unavailable')
+  }
+  return props
+}
+
+function keyAuthWeights(auth) {
+  const out = new Map()
+  for (const [pub, weight] of (auth && auth.key_auths) || []) {
+    out.set(pub, Number(weight || 0))
+  }
   return out
 }
 
 // Compare a WIF's derived public key against the account's on-chain authorities.
-// Returns the role(s) it matches. Rejects owner/memo matches explicitly.
-export async function verifyKeyRole(username, wif) {
-  const acct = await fetchAccountAuthorities(username)
+// Verifies WIF Base58Check first, refuses owner/memo and ambiguous roles, and checks weight_threshold.
+export async function verifyKeyRole(username, wif, prefetchedAcct = null) {
+  if (!(await verifyWifChecksum(wif))) {
+    throw new SignError('BAD_KEY', 'private key checksum is invalid')
+  }
+  const acct = prefetchedAcct || await fetchAccountAuthorities(username)
   const pub = publicKeyOf(wif, 'STM')
+  const ownerAuth = keyAuthWeights(acct.owner)
+  const activeAuth = keyAuthWeights(acct.active)
+  const postingAuth = keyAuthWeights(acct.posting)
   const roles = {
-    owner: keyAuthsToSet(acct.owner).has(pub),
-    active: keyAuthsToSet(acct.active).has(pub),
-    posting: keyAuthsToSet(acct.posting).has(pub),
+    owner: ownerAuth.has(pub),
+    active: activeAuth.has(pub),
+    posting: postingAuth.has(pub),
     memo: acct.memo_key === pub,
   }
   const matched = Object.entries(roles).filter(([, v]) => v).map(([k]) => k)
@@ -146,5 +172,11 @@ export async function verifyKeyRole(username, wif) {
   if (matched.length > 1) {
     throw new SignError('KEY_ROLE_AMBIGUOUS', `key matches multiple roles (${matched.join(', ')}) — ambiguous, refusing`)
   }
-  return matched[0]
+  const role = matched[0]
+  const weights = role === 'active' ? activeAuth : postingAuth
+  const threshold = Number((acct[role] && acct[role].weight_threshold) || 1)
+  if ((weights.get(pub) || 0) < threshold) {
+    throw new SignError('UNSUPPORTED_MULTISIG', `${role} key weight does not meet account threshold`)
+  }
+  return role
 }

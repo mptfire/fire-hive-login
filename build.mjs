@@ -27,7 +27,7 @@ const COMMON = {
   version: pkg.version,
   description: pkg.description,
   permissions: ['storage', 'windows', 'tabs'],
-  minimum_chrome_version: '102',
+  host_permissions: ['https://api.hive.blog/*', 'https://api.deathwing.me/*', 'https://api.hive-api.arcange.eu/*'],
   action: {
     default_popup: 'public/popup.html',
     default_title: 'Fire Hive Login',
@@ -41,13 +41,20 @@ const COMMON = {
   },
   // classic service worker — importScripts() is required for the hive-tx bundle
   background: { service_worker: 'background/sw.js' },
-  content_scripts: [{
-    matches: ['https://*/*'],
-    js: ['content/content-script.js'],
-    run_at: 'document_start',
-    world: 'ISOLATED',
-  }],
-  web_accessible_resources: [{ resources: ['content/hive_keychain.js'], matches: ['https://*/*'] }],
+  content_scripts: [
+    {
+      matches: ['https://*/*'],
+      js: ['content/hive_keychain.js'],
+      run_at: 'document_start',
+      world: 'MAIN',
+    },
+    {
+      matches: ['https://*/*'],
+      js: ['content/content-script.js'],
+      run_at: 'document_start',
+      world: 'ISOLATED',
+    },
+  ],
   icons: {
     16: 'icons/icon16.png',
     32: 'icons/icon32.png',
@@ -59,13 +66,16 @@ const COMMON = {
 }
 
 const TARGETS = {
-  chromium: COMMON,
+  chromium: {
+    ...COMMON,
+    minimum_chrome_version: '111',
+  },
   // Firefox MV3: event page. `importScripts` is unavailable there, so the vendor bundles
   // are declared as ordered background scripts BEFORE our worker (same global scope).
   firefox: {
     ...COMMON,
     background: { scripts: ['vendor/buffer.js', 'vendor/hive-tx.min.js', 'background/sw.js'] },
-    browser_specific_settings: { gecko: { id: 'fire-hive-login@mptfire.local', strict_min_version: '109.0' } },
+    browser_specific_settings: { gecko: { id: 'fire-hive-login@mptfire.local', strict_min_version: '128.0' } },
   },
 }
 

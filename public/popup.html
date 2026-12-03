@@ -21,6 +21,7 @@
   .empty-art { display: block; width: 100%; height: auto; border-radius: 8px; margin-bottom: 10px; }
   .badge-img { display: inline-block; height: 22px; width: auto; margin: 6px 6px 0 0; vertical-align: middle; }
   .hint { color: var(--fhl-muted); font-size: 11px; margin-top: 10px; }
+  .build-id { color: var(--fhl-muted); font: 10px ui-monospace, monospace; margin-top: 10px; text-align: right; }
   .hidden { display: none; }
 </style>
 </head>
@@ -41,16 +42,17 @@
     <button id="btn-open-import-3" class="fhl-button fhl-button--primary">Re-import keys…</button>
   </div>
 
-  <div id="saved">
+  <div id="saved" class="hidden">
     <div class="status">
       <div class="user" id="st-user">—</div>
       <div class="keys" id="st-keys"></div>
       <div id="st-badges"></div>
     </div>
-    <div class="hint">Silent: logins, votes, posts, dApp actions, buys.<br>Prompt: transfers, power-down, delegations, sells, governance.</div>
+    <div class="hint">Silent: logins, votes, posts, posting dApp actions, self-staking.<br>Prompt: transfers, buys/sells, power-down, delegations, governance.</div>
     <button id="btn-open-import-2" class="fhl-button fhl-button--primary"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 20v-2a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v2 M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Manage / add keys…</button>
     <button id="btn-clear" class="fhl-button fhl-button--danger">Revoke — wipe keys from this browser</button>
   </div>
+  <div class="build-id" id="build-id"></div>
 </main>
 <script src="build.js"></script>
 <script src="popup.js"></script>

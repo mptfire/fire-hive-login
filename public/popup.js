@@ -2,6 +2,16 @@
 const $ = (id) => document.getElementById(id)
 const send = (msg) => chrome.runtime.sendMessage(msg)
 
+const CLEAR_DEFAULT = 'Revoke — wipe keys from this browser'
+let clearArmed = false
+let clearArmTimer = null
+
+function resetClearArm() {
+  clearArmed = false
+  if (clearArmTimer) { clearTimeout(clearArmTimer); clearArmTimer = null }
+  $('btn-clear').textContent = CLEAR_DEFAULT
+}
+
 function addBadge(text, isActive) {
   const img = document.createElement('img')
   img.className = 'badge-img'
@@ -11,11 +21,20 @@ function addBadge(text, isActive) {
 }
 
 async function refresh() {
-  const res = await send({ type: 'FHL_GET_USER' })
+  resetClearArm()
+  $('build-id').textContent = 'build ' + (window.__FHL_BUILD_ID__ || 'dev')
   const empty = $('no-keys')
   const saved = $('saved')
   const broken = $('broken')
   empty.classList.add('hidden'); saved.classList.add('hidden'); broken.classList.add('hidden')
+
+  let res = null
+  try {
+    res = await send({ type: 'FHL_GET_USER' })
+  } catch (e) {
+    reportError(e)
+    res = null
+  }
 
   // Build gate: if the answering worker is not this build, say so and offer nothing else.
   if (!res || !res.success || res.buildId !== window.__FHL_BUILD_ID__ || String(res.protocol) !== String(window.__FHL_PROTOCOL__)) {
@@ -24,6 +43,7 @@ async function refresh() {
     $('btn-open-import-1').disabled = true
     return
   }
+  $('no-keys').querySelector('.hint').textContent = 'No keys saved on this device yet.'
   $('btn-open-import-1').disabled = false
 
   if (res.state === 'ready') {
@@ -64,8 +84,15 @@ $('btn-open-import-1').addEventListener('click', openImport)
 $('btn-open-import-2').addEventListener('click', openImport)
 $('btn-open-import-3').addEventListener('click', openImport)
 
+// Inline two-step confirm (window.confirm() can auto-close extension popups on Linux/Brave).
 $('btn-clear').addEventListener('click', async () => {
-  if (!confirm('Remove all keys from this browser? You can import again anytime.')) return
+  if (!clearArmed) {
+    clearArmed = true
+    $('btn-clear').textContent = 'Click again to confirm wipe'
+    clearArmTimer = setTimeout(resetClearArm, 5000)
+    return
+  }
+  resetClearArm()
   await send({ type: 'FHL_RESET_VAULT' })
   refresh()
 })
@@ -76,7 +103,7 @@ function reportError(e) {
   if (!box) {
     box = document.createElement('div')
     box.id = 'popup-err'
-    box.style.cssText = 'color:#fca5a5;font-size:12px;margin-top:10px'
+    box.style.cssText = 'color:#ffc1c8;font-size:12px;margin-top:10px'
     document.querySelector('main').appendChild(box)
   }
   box.textContent = 'Error: ' + msg

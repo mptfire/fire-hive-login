@@ -1131,4 +1131,6 @@ window.addEventListener(
 );
 
   window.hive_keychain = hive_keychain;
+  if (document.documentElement) document.documentElement.setAttribute('data-fhl-provider', '1');
+  document.dispatchEvent(new CustomEvent('fhlProviderReady'));
 })();

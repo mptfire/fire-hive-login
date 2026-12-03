@@ -20,6 +20,8 @@ const REC_DATA = 'ciphertext'  // { iv: Uint8Array, ct: Uint8Array }
 const LEGACY_WRAP = 'fhl_wrap_v1' // malformed chrome.storage.local entry from v0.1.3
 const LEGACY_DATA = 'fhl_vault_v1'
 
+const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+
 export class VaultError extends Error {
   constructor(code, message) {
     super(message)
@@ -36,17 +38,6 @@ function openDb() {
     }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(new VaultError('DB_OPEN', 'vault database unavailable'))
-  })
-}
-
-function tx(db, mode, fn) {
-  return new Promise((resolve, reject) => {
-    const t = db.transaction(STORE, mode)
-    const store = t.objectStore(STORE)
-    const out = fn(store)
-    t.oncomplete = () => resolve(out && out.result !== undefined ? out.result : undefined)
-    t.onerror = () => reject(new VaultError('DB_TX', 'vault transaction failed'))
-    t.onabort = () => reject(new VaultError('DB_TX', 'vault transaction aborted'))
   })
 }
 
@@ -71,12 +62,10 @@ const idbClear = (db) => new Promise((resolve, reject) => {
 const te = () => new TextEncoder()
 const td = () => new TextDecoder()
 
-async function getWrapKey(db) {
+async function getOrCreateWrapKey(db) {
   const existing = await idbGet(db, REC_KEY)
   if (existing && existing instanceof CryptoKey) return existing
-  if (existing && !(existing instanceof CryptoKey)) {
-    throw new VaultError('VAULT_UNREADABLE', 'stored wrap key is not a CryptoKey')
-  }
+  // Either missing or corrupt (non-CryptoKey): replace during deliberate save/re-import.
   const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
   await idbPut(db, REC_KEY, key)
   return key
@@ -100,22 +89,29 @@ async function decryptWith(key, blob) {
   }
 }
 
-// Serialize saves/replaces so an overlapping import can never mismatch key & ciphertext.
+// Serialize saves and clears so overlapping writes can never mismatch key & ciphertext.
 let writeChain = Promise.resolve()
 
 export async function saveKeys({ username, posting, active }) {
   const run = async () => {
     const db = await openDb()
     try {
-      const key = await getWrapKey(db)
+      const key = await getOrCreateWrapKey(db)
       const payload = JSON.stringify({ username, posting, active: active || null })
       const blob = await encryptWith(key, payload)
+      // Verify decryption in-memory before overwriting REC_DATA.
+      const memCheck = JSON.parse(await decryptWith(key, blob))
+      if (memCheck.username !== username) {
+        throw new VaultError('VAULT_VERIFY', 'vault pre-write check failed')
+      }
       await idbPut(db, REC_DATA, blob)
       // Verify by a genuine fresh read + decrypt before reporting success.
       const check = await readVault(db)
       if (check.state !== 'ready' || check.keys.username !== username) {
         throw new VaultError('VAULT_VERIFY', 'vault did not read back after save')
       }
+      // Clear any superseded v0.1.3 chrome.storage.local entries after verified save.
+      try { await chrome.storage.local.remove([LEGACY_WRAP, LEGACY_DATA]) } catch {}
       return true
     } finally {
       db.close()
@@ -167,9 +163,14 @@ export async function loadKeys() {
 
 // Wipes IndexedDB AND the legacy chrome.storage entries (explicit reset only).
 export async function clearKeys() {
-  const db = await openDb()
-  try { await idbClear(db) } finally { db.close() }
-  try { await chrome.storage.local.remove([LEGACY_WRAP, LEGACY_DATA]) } catch {}
+  const run = async () => {
+    const db = await openDb()
+    try { await idbClear(db) } finally { db.close() }
+    try { await chrome.storage.local.remove([LEGACY_WRAP, LEGACY_DATA]) } catch {}
+  }
+  const p = writeChain.then(run, run)
+  writeChain = p.catch(() => {})
+  return p
 }
 
 export async function hasLegacyEntries() {
@@ -182,8 +183,8 @@ export async function hasLegacyEntries() {
 }
 
 // ---- Hive WIF handling ----
-// Shape + Base58 checksum verified locally. Role verification (posting vs active vs
-// owner/memo) is done against the account's on-chain authorities by the caller.
+// Shape-only check (51-char Base58 starting with 5H/5J/5K). Base58Check checksum is
+// verified by verifyWifChecksum(), and on-chain role verification is done in sign.mjs.
 export function isWellFormedWif(wif) {
   if (typeof wif !== 'string') return false
   return /^5[HJK][1-9A-HJ-NP-Za-km-z]{49}$/.test(wif.trim())
@@ -191,4 +192,34 @@ export function isWellFormedWif(wif) {
 
 export function normalizeWif(wif) {
   return typeof wif === 'string' ? wif.trim() : ''
+}
+
+function decodeBase58(str) {
+  let num = 0n
+  for (const ch of str) {
+    const idx = BASE58_ALPHABET.indexOf(ch)
+    if (idx < 0) return null
+    num = num * 58n + BigInt(idx)
+  }
+  const hex = num === 0n ? '' : num.toString(16)
+  const paddedHex = hex.length % 2 ? '0' + hex : hex
+  const rawLen = paddedHex.length / 2
+  let zeros = 0
+  while (zeros < str.length && str[zeros] === '1') zeros++
+  const out = new Uint8Array(zeros + rawLen)
+  for (let i = 0; i < rawLen; i++) {
+    out[zeros + i] = parseInt(paddedHex.slice(i * 2, i * 2 + 2), 16)
+  }
+  return out
+}
+
+// Verifies Hive WIF shape, 0x80 network prefix, 37-byte length, and double-SHA256 Base58Check.
+export async function verifyWifChecksum(wif) {
+  if (!isWellFormedWif(wif)) return false
+  const bytes = decodeBase58(wif.trim())
+  if (!bytes || bytes.length !== 37 || bytes[0] !== 0x80) return false
+  const payload = bytes.subarray(0, 33)
+  const h1 = await crypto.subtle.digest('SHA-256', payload)
+  const h2 = new Uint8Array(await crypto.subtle.digest('SHA-256', h1))
+  return bytes[33] === h2[0] && bytes[34] === h2[1] && bytes[35] === h2[2] && bytes[36] === h2[3]
 }
