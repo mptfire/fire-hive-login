@@ -29,7 +29,7 @@ const COMMON = {
     run_at: 'document_start',
     world: 'ISOLATED',
   }],
-  web_accessible_resources: [{ resources: ['content/page-bridge.js'], matches: ['https://*/*'] }],
+  web_accessible_resources: [{ resources: ['content/hive_keychain.js'], matches: ['https://*/*'] }],
   icons: { 128: 'icons/icon128.png' },
 }
 
@@ -45,6 +45,10 @@ const TARGETS = {
 }
 
 const HIVE_TX_BUNDLE = path.join(root, 'node_modules/hive-tx/dist/hive-tx.min.js')
+// hive-tx's bundle references the Node `Buffer` global without providing it.
+// We bundle the `buffer` npm package into a classic script that defines globalThis.Buffer
+// (the package's own index.js is CommonJS and can't be loaded via importScripts).
+const BUFFER_POLYFILL_SRC = path.join(root, 'src/lib/buffer-polyfill.mjs')
 
 async function buildTarget(target, manifest) {
   const out = path.join(root, 'dist', target)
@@ -65,8 +69,14 @@ async function buildTarget(target, manifest) {
     bundle: true, format: 'iife', platform: 'browser', target: 'es2022',
     outfile: path.join(out, 'content/content-script.js'), legalComments: 'none',
   })
-  await cp(path.join(root, 'src/content/page-bridge.js'), path.join(out, 'content/page-bridge.js'))
+  await cp(path.join(root, 'src/content/hive_keychain.js'), path.join(out, 'content/hive_keychain.js'))
   await cp(HIVE_TX_BUNDLE, path.join(out, 'vendor/hive-tx.min.js'))
+  await cp(path.join(root, 'node_modules/hive-tx/dist/hive-tx.min.js.LICENSE.txt'), path.join(out, 'vendor/hive-tx.min.js.LICENSE.txt'))
+  await build({
+    entryPoints: [BUFFER_POLYFILL_SRC],
+    bundle: true, format: 'iife', platform: 'browser', target: 'es2022',
+    outfile: path.join(out, 'vendor/buffer.js'), legalComments: 'none',
+  })
   await cp(path.join(root, 'public'), path.join(out, 'public'), { recursive: true })
   await cp(path.join(root, 'icons'), path.join(out, 'icons'), { recursive: true })
 

@@ -2,12 +2,21 @@
 const $ = (id) => document.getElementById(id)
 const send = (msg) => chrome.runtime.sendMessage(msg)
 
+function addBadge(text, isActive) {
+  const b = document.createElement('span')
+  b.className = 'badge' + (isActive ? ' active' : '')
+  b.textContent = text
+  $('st-badges').appendChild(b)
+}
+
 async function refresh() {
   const res = await send({ type: 'FHL_GET_USER' })
   const empty = $('no-keys')
   const saved = $('saved')
-  if (res && res.success && res.username) {
-    empty.classList.add('hidden')
+  const broken = $('broken')
+  empty.classList.add('hidden'); saved.classList.add('hidden'); broken.classList.add('hidden')
+
+  if (res && res.success && res.state === 'ready') {
     saved.classList.remove('hidden')
     $('st-user').textContent = '@' + res.username
     const roles = []
@@ -23,23 +32,15 @@ async function refresh() {
       note.textContent = 'Add the active key for transfers / power / Engine ops.'
       $('st-badges').appendChild(note)
     }
+  } else if (res && res.success && res.state === 'unreadable') {
+    broken.classList.remove('hidden')
+    $('broken-reason').textContent = res.reason || 'saved keys cannot be read — re-import required'
   } else {
-    saved.classList.add('hidden')
     empty.classList.remove('hidden')
   }
 }
 
-function addBadge(text, isActive) {
-  const b = document.createElement('span')
-  b.className = 'badge' + (isActive ? ' active' : '')
-  b.textContent = text
-  $('st-badges').appendChild(b)
-}
-
 function openImport() {
-  // Open directly from the popup — no round-trip through the worker that could be
-  // mid-startup when the toolbar popup first appears. The tab, once open, is independent
-  // of the popup's lifetime.
   const url = chrome.runtime.getURL('public/import.html')
   try {
     chrome.tabs.create({ url, active: true }, () => {
@@ -51,8 +52,14 @@ function openImport() {
 }
 $('btn-open-import-1').addEventListener('click', openImport)
 $('btn-open-import-2').addEventListener('click', openImport)
+$('btn-open-import-3').addEventListener('click', openImport)
 
-// Surface any runtime error visibly — never fail silently again.
+$('btn-clear').addEventListener('click', async () => {
+  if (!confirm('Remove all keys from this browser? You can import again anytime.')) return
+  await send({ type: 'FHL_RESET_VAULT' })
+  refresh()
+})
+
 function reportError(e) {
   const msg = e && e.message ? e.message : String(e)
   let box = document.getElementById('popup-err')
@@ -67,13 +74,5 @@ function reportError(e) {
 window.addEventListener('error', (e) => reportError(e.error || e.message))
 window.addEventListener('unhandledrejection', (e) => reportError(e.reason))
 
-$('btn-clear').addEventListener('click', async () => {
-  if (!confirm('Remove all keys from this browser? You can import again anytime.')) return
-  await send({ type: 'FHL_CLEAR' })
-  refresh()
-})
-
-// Re-check when the popup regains focus (e.g. after the import window closes).
 window.addEventListener('focus', refresh)
-
 refresh()

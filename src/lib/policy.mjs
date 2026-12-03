@@ -30,9 +30,26 @@ const SILENT_OPS = new Set([
   'claim_reward_balance',
 ])
 
-// Hive-Engine smart-contract actions (custom_json id: ssc_mainnet_1, active authority)
-const ENGINE_SELL = new Set(['marketSell'])
-const ENGINE_BUY = new Set(['marketBuy'])
+// Hive-Engine smart-contract actions (custom_json id: ssc-mainnet-hive, active authority)
+// Real payload shapes (per Keychain reference):
+//   object form: { contractName:'tokens', contractAction:'transfer', contractPayload:{...} }
+//   array form:  ['tokens', 'transfer', {...}]   (some dApps)
+const ENGINE_ID = 'ssc-mainnet-hive'
+const ENGINE_SELL = new Set(['marketsell'])
+const ENGINE_BUY = new Set(['marketbuy'])
+const ENGINE_STAKE = new Set(['stake']) // staking into a contract = reversible via unstake
+
+// Returns { contract, action, payload } for a custom_json json field, or null.
+export function parseEngineAction(json) {
+  const parsed = safeParse(json)
+  if (Array.isArray(parsed) && parsed.length >= 2) {
+    return { contract: String(parsed[0] || '').toLowerCase(), action: String(parsed[1] || '').toLowerCase(), payload: parsed[2] || {} }
+  }
+  if (parsed && typeof parsed === 'object' && parsed.contractName) {
+    return { contract: String(parsed.contractName).toLowerCase(), action: String(parsed.contractAction).toLowerCase(), payload: parsed.contractPayload || {} }
+  }
+  return null
+}
 
 export function classify(opName, opData, authority = 'posting') {
   // 1. explicit funds-out / governance list
@@ -43,19 +60,25 @@ export function classify(opName, opData, authority = 'posting') {
   if (opName === 'custom_json') {
     if (authority !== 'active') return { prompt: false, reason: 'posting custom_json (reversible)' }
     const id = String(opData?.id || '').toLowerCase()
-    const payload = safeParse(opData?.json)
-    const action = Array.isArray(payload) ? String(payload[0] || '') : ''
+    // active-authority custom_json: inspect the contract payload
 
-    if (id === 'ssc_mainnet_1') {
-      if (ENGINE_SELL.has(action)) return { prompt: true, reason: 'Hive-Engine market SELL (funds out)' }
-      if (ENGINE_BUY.has(action)) return { prompt: false, reason: 'Hive-Engine market buy' }
-      return { prompt: true, reason: `Hive-Engine active op: ${action || 'unknown'}` }
+    if (id === ENGINE_ID) {
+      const e = parseEngineAction(opData?.json)
+      if (!e) return { prompt: true, reason: 'Hive-Engine op with unreadable payload' }
+      if (e.contract === 'tokens') {
+        if (ENGINE_SELL.has(e.action)) return { prompt: true, reason: `Hive-Engine tokens.${e.action} (funds out)` }
+        if (ENGINE_BUY.has(e.action)) return { prompt: false, reason: 'Hive-Engine market buy' }
+        if (ENGINE_STAKE.has(e.action)) return { prompt: false, reason: 'Hive-Engine stake (reversible)' }
+      }
+      // every other Engine contract/action under active authority prompts (transfer, issue, delegate…)
+      return { prompt: true, reason: `Hive-Engine ${e.contract}.${e.action} (active)` }
     }
     if (id.startsWith('sm_')) {
       // Splinterlands active ops: card delegation/rental/transfer can move assets → prompt
-      // unless clearly a purchase (money into the game the user chose).
-      if (action === 'market_purchase' || action === 'marketBuy') return { prompt: false, reason: 'Splinterlands market buy' }
-      return { prompt: true, reason: `Splinterlands active op: ${action || 'unknown'}` }
+      // unless it is exactly the market-purchase action.
+      const e = parseEngineAction(opData?.json)
+      if (e && e.action === 'market_purchase') return { prompt: false, reason: 'Splinterlands market purchase' }
+      return { prompt: true, reason: `Splinterlands active op: ${(e && e.action) || 'unknown'}` }
     }
     return { prompt: true, reason: 'active custom_json (unknown contract)' }
   }
@@ -88,12 +111,20 @@ export function isAuthorityChange(opName, opData) {
 // Which key role does this op need? Uses the REAL Hive op field names.
 //   custom_json.required_auths          → active authority
 //   custom_json.required_posting_auths  → posting authority
+// Returns 'unknown' for ops we cannot map — the worker refuses those (never a posting-key fallback).
+const ACTIVE_ONLY_OPS = new Set(ALWAYS_PROMPT)
+const POSTING_OPS = new Set([
+  'vote', 'comment', 'delete_comment', 'custom_json', 'claim_reward_balance',
+  'account_update', // metadata-only (authority fields are blocked separately)
+])
+
 export function requiredAuthority(opName, opData) {
-  if (ALWAYS_PROMPT.has(opName)) return 'active'
   if (opName === 'custom_json') {
     const d = opData || {}
     if (Array.isArray(d.required_auths) && d.required_auths.length) return 'active'
     return 'posting'
   }
-  return 'posting'
+  if (ACTIVE_ONLY_OPS.has(opName)) return 'active'
+  if (POSTING_OPS.has(opName)) return 'posting'
+  return 'unknown'
 }
