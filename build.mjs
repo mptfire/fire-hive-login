@@ -28,7 +28,17 @@ const COMMON = {
   description: pkg.description,
   permissions: ['storage', 'windows', 'tabs'],
   minimum_chrome_version: '102',
-  action: { default_popup: 'public/popup.html', default_title: 'Fire Hive Login' },
+  action: {
+    default_popup: 'public/popup.html',
+    default_title: 'Fire Hive Login',
+    default_icon: {
+      16: 'icons/icon16.png',
+      24: 'icons/icon24.png',
+      32: 'icons/icon32.png',
+      48: 'icons/icon48.png',
+      128: 'icons/icon128.png',
+    },
+  },
   // classic service worker — importScripts() is required for the hive-tx bundle
   background: { service_worker: 'background/sw.js' },
   content_scripts: [{
@@ -38,7 +48,14 @@ const COMMON = {
     world: 'ISOLATED',
   }],
   web_accessible_resources: [{ resources: ['content/hive_keychain.js'], matches: ['https://*/*'] }],
-  icons: { 128: 'icons/icon128.png' },
+  icons: {
+    16: 'icons/icon16.png',
+    32: 'icons/icon32.png',
+    48: 'icons/icon48.png',
+    64: 'icons/icon64.png',
+    96: 'icons/icon96.png',
+    128: 'icons/icon128.png',
+  },
 }
 
 const TARGETS = {

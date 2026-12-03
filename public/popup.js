@@ -3,10 +3,11 @@ const $ = (id) => document.getElementById(id)
 const send = (msg) => chrome.runtime.sendMessage(msg)
 
 function addBadge(text, isActive) {
-  const b = document.createElement('span')
-  b.className = 'badge' + (isActive ? ' active' : '')
-  b.textContent = text
-  $('st-badges').appendChild(b)
+  const img = document.createElement('img')
+  img.className = 'badge-img'
+  img.src = isActive ? 'assets/fhl-badge-active.svg' : 'assets/fhl-badge-posting.svg'
+  img.alt = text
+  $('st-badges').appendChild(img)
 }
 
 async function refresh() {

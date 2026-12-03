@@ -2,38 +2,43 @@
 <html>
 <head>
 <meta charset="utf-8" />
+<link rel="stylesheet" href="tokens.css" />
 <style>
-  :root { color-scheme: dark; }
-  body { width: 320px; margin: 0; font: 13px/1.45 system-ui, sans-serif; background: #141417; color: #e7e7ea; }
-  header { padding: 12px 14px; border-bottom: 1px solid #26262c; display: flex; align-items: center; gap: 8px; }
-  header .logo { width: 18px; height: 18px; border-radius: 4px; background: linear-gradient(135deg,#ff6a00,#e63946); }
+  body { width: 320px; margin: 0; font: 13px/1.45 system-ui, sans-serif; background: var(--fhl-surface); color: var(--fhl-text); }
+  header { padding: 12px 14px; border-bottom: 1px solid var(--fhl-border); display: flex; align-items: center; gap: 8px; }
+  header .logo { width: 22px; height: 22px; display: block; flex-shrink: 0; }
   header h1 { font-size: 14px; margin: 0; font-weight: 600; }
   main { padding: 14px; }
-  button { margin-top: 12px; width: 100%; padding: 9px; border: 0; border-radius: 7px; background: #ff6a00; color: #fff; font-weight: 600; cursor: pointer; }
-  button.danger { background: #3b181d; color: #fca5a5; font-weight: 500; }
-  .status { padding: 12px; border-radius: 8px; background: #1c1c21; border: 1px solid #2c2c33; }
+  .fhl-button { margin-top: 12px; width: 100%; }
+  #btn-clear { margin-top: 10px; }
+  .status { padding: 12px; border-radius: 8px; background: var(--fhl-raised); border: 1px solid var(--fhl-border); }
+  .status.bad { border-color: var(--fhl-danger-border); background: var(--fhl-danger-surface); }
   .status .user { font-weight: 600; font-size: 16px; }
+  .status.bad .user, .status.bad .keys { color: var(--fhl-danger-text); }
   .status .keys { color: #86efac; font-size: 12px; margin-top: 4px; }
   .badge { display: inline-block; margin: 6px 4px 0 0; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .04em; background: #163022; color: #4ade80; border: 1px solid #22c55e; }
-  .badge.active { background: #3a2a10; color: #fbbf24; border-color: #f59e0b; }
-  .hint { color: #9a9aa3; font-size: 11px; margin-top: 10px; }
+  .badge.active { background: #3a2a10; color: var(--fhl-action); border-color: #f59e0b; }
+  .empty-art { display: block; width: 100%; height: auto; border-radius: 8px; margin-bottom: 10px; }
+  .badge-img { display: inline-block; height: 22px; width: auto; margin: 6px 6px 0 0; vertical-align: middle; }
+  .hint { color: var(--fhl-muted); font-size: 11px; margin-top: 10px; }
   .hidden { display: none; }
 </style>
 </head>
 <body>
-<header><div class="logo"></div><h1>Fire Hive Login</h1></header>
+<header><img class="logo" src="assets/fhl-icon-small.svg" width="22" height="22" alt="" /><h1>Fire Hive Login</h1></header>
 <main>
   <div id="no-keys" class="hidden">
+    <img class="empty-art" src="assets/fhl-empty-state.svg" alt="" aria-hidden="true" />
     <div class="hint" style="margin-top:0">No keys saved on this device yet.</div>
-    <button id="btn-open-import-1">Import keys…</button>
+    <button id="btn-open-import-1" class="fhl-button fhl-button--primary"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14 M5 12h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Import keys…</button>
   </div>
 
   <div id="broken" class="hidden">
-    <div class="status" style="border-color:#5a1f26;background:#1f1416">
-      <div class="user" style="color:#fca5a5">Saved keys are unreadable</div>
-      <div class="keys" style="color:#fca5a5" id="broken-reason"></div>
+    <div class="status bad">
+      <div class="user">Saved keys are unreadable</div>
+      <div class="keys" id="broken-reason"></div>
     </div>
-    <button id="btn-open-import-3">Re-import keys…</button>
+    <button id="btn-open-import-3" class="fhl-button fhl-button--primary">Re-import keys…</button>
   </div>
 
   <div id="saved">
@@ -43,8 +48,8 @@
       <div id="st-badges"></div>
     </div>
     <div class="hint">Silent: logins, votes, posts, dApp actions, buys.<br>Prompt: transfers, power-down, delegations, sells, governance.</div>
-    <button id="btn-open-import-2">Manage / add keys…</button>
-    <button id="btn-clear" class="danger">Revoke — wipe keys from this browser</button>
+    <button id="btn-open-import-2" class="fhl-button fhl-button--primary"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 20v-2a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v2 M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Manage / add keys…</button>
+    <button id="btn-clear" class="fhl-button fhl-button--danger">Revoke — wipe keys from this browser</button>
   </div>
 </main>
 <script src="build.js"></script>

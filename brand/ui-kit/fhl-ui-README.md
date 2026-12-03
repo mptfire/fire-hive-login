@@ -1,0 +1,5 @@
+# Fire Hive Login UI
+The board shows an example Accounts popup and transfer review. The Accounts, Requests and Settings labels are proposed navigation. Keep locked/unlocked state explicit with a text label or accessible name. Use 24 px menu glyphs with currentColor and tint the selected item amber. Pair selection color with a visible rail and aria-current.
+Use amber for the main action, the raised surface for Cancel, cyan for keyboard focus and POSTING, and muted rose for destructive account changes. ACTIVE uses amber with a diamond and text. Keep a visible label for every permission level.
+Give signing requests live HTML fields for the origin, operation, account, recipient, amount and permission as applicable. The transfer in the board uses example data. Keep Sign transfer and Cancel visually distinct and preserve the controls’ text when adding graphic accents.
+Use the supplied CSS variables for implementation. The SVG mockup is editable and uses DejaVu Sans. Use the standalone glyphs inline to inherit currentColor.

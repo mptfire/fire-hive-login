@@ -2,31 +2,30 @@
 <html>
 <head>
 <meta charset="utf-8" />
+<link rel="stylesheet" href="tokens.css" />
 <style>
-  :root { color-scheme: dark; }
-  body { width: 420px; margin: 0; font: 13px/1.45 system-ui, sans-serif; background: #141417; color: #e7e7ea; }
-  .banner { padding: 12px 14px; background: #3b181d; color: #fca5a5; font-weight: 600; border-bottom: 1px solid #5a1f26; }
+  body { width: 420px; margin: 0; font: 13px/1.45 system-ui, sans-serif; background: var(--fhl-surface); color: var(--fhl-text); }
+  .banner { padding: 12px 14px; background: var(--fhl-danger-surface); color: var(--fhl-danger-text); font-weight: 600; border-bottom: 1px solid var(--fhl-danger-border); }
   main { padding: 14px; }
-  .origin { color: #9a9aa3; font-size: 11px; margin-bottom: 8px; }
-  .reason { color: #fbbf24; font-size: 12px; margin-bottom: 10px; }
-  .card { background: #1c1c21; border: 1px solid #2c2c33; border-radius: 8px; padding: 12px; }
+  .origin { color: var(--fhl-muted); font-size: 11px; margin-bottom: 8px; }
+  .reason { color: var(--fhl-action); font-size: 12px; margin-bottom: 10px; }
+  .confirm-art { display: block; width: 100%; height: auto; border-radius: 8px; margin-bottom: 10px; }
+  .card { background: var(--fhl-raised); border: 1px solid var(--fhl-border); border-radius: 8px; padding: 12px; }
   .card h2 { margin: 0 0 8px; font-size: 15px; }
   .card ul { margin: 0; padding-left: 18px; }
   .card li { margin: 3px 0; }
   details { margin-top: 10px; }
-  summary { cursor: pointer; color: #9a9aa3; font-size: 11px; }
-  pre { background: #141417; border: 1px solid #2c2c33; border-radius: 6px; padding: 8px; font: 11px/1.4 ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; max-height: 140px; overflow: auto; margin: 6px 0 0; }
+  summary { cursor: pointer; color: var(--fhl-muted); font-size: 11px; }
+  pre { background: var(--fhl-surface); border: 1px solid var(--fhl-border); border-radius: 6px; padding: 8px; font: 11px/1.4 ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; max-height: 140px; overflow: auto; margin: 6px 0 0; }
   .row { display: flex; gap: 10px; margin-top: 14px; }
-  button { flex: 1; padding: 10px; border: 0; border-radius: 7px; font-weight: 600; cursor: pointer; }
-  #approve { background: #ff6a00; color: #fff; }
-  #approve:disabled { background: #3a2a10; color: #9a9aa3; cursor: not-allowed; }
-  #deny { background: #2c2c33; color: #e7e7ea; }
+  .row .fhl-button { flex: 1; padding: 10px; }
   .hidden { display: none; }
 </style>
 </head>
 <body>
 <div class="banner">⚠ Value leaves your account</div>
 <main>
+  <img class="confirm-art" src="assets/fhl-confirm-banner.svg" alt="" aria-hidden="true" />
   <div class="origin" id="origin"></div>
   <div class="reason" id="reason"></div>
   <div class="card">
@@ -38,8 +37,8 @@
     <pre id="raw" class="hidden"></pre>
   </details>
   <div class="row">
-    <button id="deny">Deny</button>
-    <button id="approve">Approve once</button>
+    <button id="deny" class="fhl-button fhl-button--secondary">Deny</button>
+    <button id="approve" class="fhl-button fhl-button--primary">Approve once</button>
   </div>
 </main>
 <script src="confirm.js"></script>

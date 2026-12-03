@@ -1,0 +1,26 @@
+/* Fire Hive Login dark theme */
+:root {
+  color-scheme: dark;
+  --fhl-canvas: #050811;
+  --fhl-surface: #141417;
+  --fhl-raised: #1c1c23;
+  --fhl-border: #38343e;
+  --fhl-control-border: #706776;
+  --fhl-text: #fff1de;
+  --fhl-muted: #c4bac0;
+  --fhl-action: #ffb74d;
+  --fhl-action-hover: #ffc773;
+  --fhl-action-pressed: #ea9a32;
+  --fhl-on-action: #18100a;
+  --fhl-flame: #ff6a00;
+  --fhl-signal: #00e5ff;
+  --fhl-disabled: #29272e;
+  --fhl-disabled-text: #a299a3;
+  --fhl-danger-surface: #351e23;
+  --fhl-danger-border: #9b515f;
+  --fhl-danger-text: #ffc1c8;
+}
+.fhl-button:focus-visible {
+  outline: 2px solid var(--fhl-signal);
+  outline-offset: 2px;
+}

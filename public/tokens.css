@@ -1,0 +1,98 @@
+/* Fire Hive Login dark theme */
+:root {
+  color-scheme: dark;
+  --fhl-canvas: #050811;
+  --fhl-surface: #141417;
+  --fhl-raised: #1c1c23;
+  --fhl-border: #38343e;
+  --fhl-control-border: #706776;
+  --fhl-text: #fff1de;
+  --fhl-muted: #c4bac0;
+  --fhl-action: #ffb74d;
+  --fhl-action-hover: #ffc773;
+  --fhl-action-pressed: #ea9a32;
+  --fhl-on-action: #18100a;
+  --fhl-flame: #ff6a00;
+  --fhl-signal: #00e5ff;
+  --fhl-disabled: #29272e;
+  --fhl-disabled-text: #a299a3;
+  --fhl-danger-surface: #351e23;
+  --fhl-danger-border: #9b515f;
+  --fhl-danger-text: #ffc1c8;
+}
+
+.fhl-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 7px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.fhl-button--primary {
+  background: var(--fhl-action);
+  color: var(--fhl-on-action);
+}
+
+.fhl-button--primary:hover:not(:disabled) {
+  background: var(--fhl-action-hover);
+}
+
+.fhl-button--primary:active:not(:disabled) {
+  background: var(--fhl-action-pressed);
+}
+
+.fhl-button--secondary {
+  background: var(--fhl-raised);
+  color: var(--fhl-text);
+  border-color: var(--fhl-control-border);
+}
+
+.fhl-button--secondary:hover:not(:disabled) {
+  background: #25252e;
+}
+
+.fhl-button--secondary:active:not(:disabled) {
+  background: #18181f;
+}
+
+.fhl-button--danger {
+  background: var(--fhl-danger-surface);
+  color: var(--fhl-danger-text);
+  border-color: var(--fhl-danger-border);
+  font-weight: 500;
+}
+
+.fhl-button--danger:hover:not(:disabled) {
+  background: #44252c;
+}
+
+.fhl-button--danger:active:not(:disabled) {
+  background: #2b181c;
+}
+
+.fhl-button:disabled {
+  background: var(--fhl-disabled);
+  color: var(--fhl-disabled-text);
+  border-color: var(--fhl-border);
+  cursor: not-allowed;
+}
+
+.fhl-button:focus-visible,
+input:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--fhl-signal);
+  outline-offset: 2px;
+}
+
+.fhl-button svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}

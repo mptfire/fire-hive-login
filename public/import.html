@@ -2,46 +2,45 @@
 <html>
 <head>
 <meta charset="utf-8" />
+<link rel="stylesheet" href="tokens.css" />
 <style>
-  :root { color-scheme: dark; }
-  body { margin: 0; font: 13px/1.45 system-ui, sans-serif; background: #141417; color: #e7e7ea; }
-  header { padding: 12px 16px; border-bottom: 1px solid #26262c; display: flex; align-items: center; gap: 8px; }
-  header .logo { width: 18px; height: 18px; border-radius: 4px; background: linear-gradient(135deg,#ff6a00,#e63946); }
+  body { margin: 0; font: 13px/1.45 system-ui, sans-serif; background: var(--fhl-surface); color: var(--fhl-text); }
+  header { padding: 12px 16px; border-bottom: 1px solid var(--fhl-border); display: flex; align-items: center; gap: 8px; }
+  header .logo { width: 22px; height: 22px; display: block; flex-shrink: 0; }
   header h1 { font-size: 14px; margin: 0; font-weight: 600; }
   main { padding: 16px; max-width: 520px; margin: 0 auto; display: block; }
-  .currently { padding: 10px 12px; border-radius: 8px; background: #1c1c21; border: 1px solid #2c2c33; margin-bottom: 14px; }
-  .currently.bad { border-color: #5a1f26; background: #1f1416; }
-  .currently .label { color: #9a9aa3; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .hero { display: block; width: 100%; height: auto; border-radius: 10px; margin-bottom: 14px; }
+  .currently { padding: 10px 12px; border-radius: 8px; background: var(--fhl-raised); border: 1px solid var(--fhl-border); margin-bottom: 14px; }
+  .currently.bad { border-color: var(--fhl-danger-border); background: var(--fhl-danger-surface); }
+  .currently .label { color: var(--fhl-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
   .currently .user { font-weight: 600; font-size: 15px; margin-top: 2px; }
-  .currently.bad .user { color: #fca5a5; }
+  .currently.bad .user { color: var(--fhl-danger-text); }
   .currently .keys { color: #86efac; font-size: 12px; }
-  .currently.bad .keys { color: #fca5a5; }
+  .currently.bad .keys { color: var(--fhl-danger-text); }
   #recover { margin: 10px 0 0; }
-  #recover button { background: #3b181d; color: #fca5a5; width: auto; padding: 6px 10px; margin-top: 6px; }
-  label { display: block; font-size: 11px; color: #9a9aa3; margin: 10px 0 4px; text-transform: uppercase; letter-spacing: .04em; }
-  input { width: 100%; box-sizing: border-box; padding: 8px 9px; border-radius: 7px; border: 1px solid #2c2c33; background: #1c1c21; color: #e7e7ea; font: inherit; }
-  input:focus { outline: 2px solid #ff6a00; border-color: transparent; }
+  #recover button { width: auto; padding: 6px 10px; margin-top: 6px; }
+  label { display: block; font-size: 11px; color: var(--fhl-muted); margin: 10px 0 4px; text-transform: uppercase; letter-spacing: .04em; }
+  input { width: 100%; box-sizing: border-box; padding: 8px 9px; border-radius: 7px; border: 1px solid var(--fhl-control-border); background: var(--fhl-raised); color: var(--fhl-text); font: inherit; }
+  input:focus { outline: 2px solid var(--fhl-signal); outline-offset: 1px; border-color: transparent; }
   .row { display: flex; gap: 10px; margin-top: 16px; }
-  button { flex: 1; padding: 10px; border: 0; border-radius: 7px; font-weight: 600; cursor: pointer; }
-  #save { background: #ff6a00; color: #fff; }
-  #save:disabled { background: #3a2a10; color: #9a9aa3; }
-  #cancel { background: #2c2c33; color: #e7e7ea; }
-  .hint { color: #9a9aa3; font-size: 11px; margin-top: 8px; }
-  .err { color: #fca5a5; font-size: 12px; margin-top: 8px; min-height: 1em; }
+  .row .fhl-button { flex: 1; padding: 10px; }
+  .hint { color: var(--fhl-muted); font-size: 11px; margin-top: 8px; }
+  .err { color: var(--fhl-danger-text); font-size: 12px; margin-top: 8px; min-height: 1em; }
   .ok { color: #86efac; font-size: 12px; margin-top: 8px; min-height: 1em; }
   .hidden { display: none; }
 </style>
 </head>
 <body>
-<header><div class="logo"></div><h1>Fire Hive Login — manage keys</h1></header>
+<header><img class="logo" src="assets/fhl-icon-small.svg" width="22" height="22" alt="" /><h1>Fire Hive Login — manage keys</h1></header>
 <main>
+  <img class="hero" src="assets/fhl-import-hero.svg" alt="" aria-hidden="true" />
   <div class="currently" id="currently">
     <div class="label">Currently saved on this device</div>
     <div class="user" id="cur-user">checking…</div>
     <div class="keys" id="cur-keys"></div>
     <div id="recover" class="hidden">
       <div class="hint" id="recover-note"></div>
-      <button id="btn-reset" type="button">Reset vault (wipe)</button>
+      <button id="btn-reset" type="button" class="fhl-button fhl-button--danger">Reset vault (wipe)</button>
     </div>
   </div>
 
@@ -56,8 +55,8 @@
     <div class="err" id="err"></div>
     <div class="ok" id="ok"></div>
     <div class="row">
-      <button type="button" id="cancel">Cancel</button>
-      <button type="submit" id="save" disabled>Save keys</button>
+      <button type="button" id="cancel" class="fhl-button fhl-button--secondary">Cancel</button>
+      <button type="submit" id="save" class="fhl-button fhl-button--primary" disabled>Save keys</button>
     </div>
   </form>
 </main>
