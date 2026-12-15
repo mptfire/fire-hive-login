@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability
+    url: https://github.com/mptfire/fire-hive-login/security/advisories/new
+    about: >
+      Do not report security issues in public issues. Use Private Vulnerability
+      Reporting (the "Report a vulnerability" button) so details stay private until
+      a patch is released.

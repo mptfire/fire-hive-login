@@ -1,0 +1,26 @@
+name: Feature Request
+description: Propose an improvement or new capability.
+labels: ['enhancement']
+body:
+  - type: input
+    id: usecase
+    attributes:
+      label: Use case / dApp
+      description: What are you trying to do, and on which site or app?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: What should happen instead, concretely.
+      render: markdown
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: This stays within the posting+active key scope (no owner/memo key use) and does not ask for silent funds-out signing.
+          required: true

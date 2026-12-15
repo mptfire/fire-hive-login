@@ -1,0 +1,5 @@
+# False positive: JSDoc example permlink in vendored upstream hive_keychain.js
+# (hive-keychain/hive-keychain-extension, MIT) — a doc-comment string, not a credential.
+dist/firefox/content/hive_keychain.js:generic-api-key:801
+src/content/hive_keychain.js:generic-api-key:801
+dist/chromium/content/hive_keychain.js:generic-api-key:801

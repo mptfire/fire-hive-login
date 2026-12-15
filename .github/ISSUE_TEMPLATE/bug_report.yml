@@ -1,0 +1,52 @@
+name: Bug Report
+description: Something in Fire Hive Login is broken or behaves unexpectedly.
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security issues do NOT go here.** Use
+        [Private Vulnerability Reporting](https://github.com/mptfire/fire-hive-login/security/advisories/new).
+        **Never paste real private keys (WIFs).**
+  - type: input
+    id: build
+    attributes:
+      label: Extension BUILD_ID
+      description: From the popup footer (e.g. `0.3.0+abcdef123456`).
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      description: e.g. Brave 1.73 / Chromium 131 / Firefox 140
+    validations:
+      required: true
+  - type: input
+    id: dapp
+    attributes:
+      label: dApp / URL where it happened
+      description: e.g. peakd.com — use dummy accounts in any reproduction.
+  - type: textarea
+    id: error
+    attributes:
+      label: Error message
+      description: Exact text from the popup, confirm window, or browser console. Redact anything personal.
+      render: markdown
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal, deterministic steps with dummy accounts/fixtures.
+      render: markdown
+    validations:
+      required: true
+  - type: checkboxes
+    id: hygiene
+    attributes:
+      label: Hygiene confirmation
+      options:
+        - label: This report contains no private keys (WIFs), real account names, or personal data.
+          required: true

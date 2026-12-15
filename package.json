@@ -15,7 +15,8 @@
     "build": "node build.mjs",
     "test": "node --test test/*.test.mjs",
     "test:acceptance": "node test/acceptance.probe.cjs",
-    "verify": "node build.mjs && npm test && npm run test:acceptance"
+    "verify": "node build.mjs && npm test && npm run test:acceptance",
+    "pack": "node scripts/pack.mjs"
   },
   "devDependencies": {
     "@hiveio/hive-js": "^2.0.8",

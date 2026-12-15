@@ -5,3 +5,4 @@ dist/
 *.pem
 *.xpi
 .DS_Store
+release/
