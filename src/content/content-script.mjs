@@ -125,8 +125,38 @@
     const req = ev.detail
     if (!req || typeof req.request_id === 'undefined') return
 
-    if (req.type === 'decode' || req.type === 'encode' || req.type === 'swap' || req.type === 'broadcast' || req.type === 'convert') {
+    if (req.type === 'decode' || req.type === 'encode' || req.type === 'swap' || req.type === 'convert') {
       send(req, { success: false, error: 'unsupported', result: null, message: `Fire Hive Login does not support "${req.type}".` })
+      return
+    }
+
+    // Scoped broadcast (v0.3.0): posting-authority operations only. The SECURITY
+    // invariant (every op posting-authority, no authority changes, signer must match)
+    // is enforced in the worker — this shape check is fast-fail UX only. PeakD bundles
+    // comment + comment_options here, so multi-op arrays are the normal case.
+    if (req.type === 'broadcast') {
+      const ops = req.operations
+      if (!Array.isArray(ops) || ops.length === 0 || ops.length > 20) {
+        send(req, { success: false, error: 'invalid_request', result: null, message: 'broadcast requires a non-empty operations array (max 20 operations).' })
+        return
+      }
+      for (const op of ops) {
+        if (!Array.isArray(op) || op.length !== 2 || typeof op[0] !== 'string' || !op[1] || typeof op[1] !== 'object' || Array.isArray(op[1])) {
+          send(req, { success: false, error: 'invalid_request', result: null, message: 'each broadcast operation must be [name, data].' })
+          return
+        }
+      }
+      chrome.runtime.sendMessage({ type: 'FHL_BROADCAST_OPS', username: req.username || null, ops }, (res) => {
+        if (chrome.runtime && chrome.runtime.lastError) {
+          send(req, { success: false, error: 'runtime_error', result: null, message: chrome.runtime.lastError.message })
+          return
+        }
+        if (res && res.success) {
+          send(req, { success: true, result: res.result, username: res.username, message: 'Operation completed.' })
+        } else {
+          send(req, { success: false, error: (res && res.error) || 'error', result: null, message: (res && res.message) || 'Request failed.' })
+        }
+      })
       return
     }
 

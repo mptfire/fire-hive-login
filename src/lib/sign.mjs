@@ -89,14 +89,23 @@ export function signTransaction(txObj, wif) {
 }
 
 export async function signBroadcast(op, wif) {
+  return broadcastOps([op], privateKeyFromWif(wif))
+}
+
+// Multi-operation broadcast (scoped requestBroadcast): one signed tx carrying all ops,
+// same node failover + error translation as the single-op path.
+export async function signBroadcastOps(ops, wif) {
+  return broadcastOps(ops, privateKeyFromWif(wif))
+}
+
+async function broadcastOps(ops, pk) {
   const t = tx()
-  const pk = privateKeyFromWif(wif)
   let lastErr
   for (const node of RPC_NODES) {
     try {
       t.config.node = node
       const trx = new t.Transaction()
-      await trx.create([op])
+      await trx.create(ops)
       trx.sign(pk) // sync in hive-tx 4.x
       const res = await trx.broadcast(node)
       if (res && res.error) {

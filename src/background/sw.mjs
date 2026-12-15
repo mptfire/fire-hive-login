@@ -3,7 +3,7 @@
 
 import { classify, isAuthorityChange, requiredAuthority, fillEmptyOpAccount, validateOpSigner } from '../lib/policy.mjs'
 import { getStatus, saveKeys, loadKeys, clearKeys, setLoggedOut, isWellFormedWif, verifyWifChecksum, getAllowedOrigins, isOriginAllowed, addAllowedOrigin, removeAllowedOrigin } from '../lib/vault.mjs'
-import { signBroadcast, signTransaction, signBuffer, verifyKeyRole, fetchAccountAuthorities, fetchDynamicGlobalProperties } from '../lib/sign.mjs'
+import { signBroadcast, signBroadcastOps, signTransaction, signBuffer, verifyKeyRole, fetchAccountAuthorities, fetchDynamicGlobalProperties } from '../lib/sign.mjs'
 
 const BUILD_ID = typeof __FHL_BUILD_ID__ !== 'undefined' ? __FHL_BUILD_ID__ : 'dev'
 const PROTOCOL = typeof __FHL_PROTOCOL__ !== 'undefined' ? __FHL_PROTOCOL__ : 'dev'
@@ -105,10 +105,10 @@ function summarize(opName, opData, account) {
   }
 }
 
-function summarizeTx(ops, account) {
+function summarizeTx(ops, account, verb = 'Sign') {
   if (ops.length === 1) return summarize(ops[0][0], ops[0][1], account)
   return {
-    title: `Sign transaction (${ops.length} operations)`,
+    title: `${verb} transaction (${ops.length} operations)`,
     lines: ops.map(([name, data], idx) => `${idx + 1}. ${summarize(name, data, account).title}`),
   }
 }
@@ -524,6 +524,73 @@ async function route(msg, sender) {
       const fresh = await loadKeys()
       if (fresh.username !== keys.username || !fresh[role]) throw { code: 'MISSING_KEY', message: 'keys changed during approval' }
       const result = signTransaction({ ...tx, operations: normalizedOps }, fresh[role])
+      return { result, username: fresh.username }
+    }
+
+    // Scoped requestBroadcast (v0.3.0): posting-authority operations ONLY, signed and
+    // broadcast as one transaction with the posting key. The per-op invariant is
+    // enforced HERE (the worker), never trusted from the page: ops needing the active
+    // key are refused with ROLE_MISMATCH so callers use the dedicated per-op methods,
+    // authority changes stay hard-blocked, unknown-authority ops are refused, and every
+    // signer field must match the vaulted account. Prompt/silent policy is the SAME
+    // classify() table used by FHL_SIGN/FHL_SIGN_TX — silent bundles (e.g. PeakD's
+    // comment + comment_options) still require a connected origin.
+    if (type === 'FHL_BROADCAST_OPS') {
+      assertSigner()
+      const origin = senderOrigin(sender)
+      const { username } = msg
+      if (!Array.isArray(msg.ops) || msg.ops.length === 0 || msg.ops.length > 20) {
+        throw { code: 'BAD_OP', message: 'ops must be a non-empty array (max 20 operations)' }
+      }
+      const keys = await loadKeys()
+      const reqUser = username == null ? '' : String(username).trim()
+      if (reqUser && keys.username !== reqUser) {
+        throw { code: 'ACCOUNT_MISMATCH', message: `vault holds @${keys.username}, request is for @${reqUser}` }
+      }
+      if (!keys.posting) throw { code: 'MISSING_KEY', message: 'broadcast needs the posting key, which is not imported' }
+
+      const normalizedOps = []
+      let needsPrompt = false
+      let promptReason = ''
+      for (const rawOp of msg.ops) {
+        if (!Array.isArray(rawOp) || rawOp.length !== 2 || typeof rawOp[0] !== 'string' || !rawOp[1] || typeof rawOp[1] !== 'object' || Array.isArray(rawOp[1])) {
+          throw { code: 'BAD_OP', message: 'each op must be [name, data]' }
+        }
+        const opName = rawOp[0]
+        let opData = { ...rawOp[1] }
+        if (isAuthorityChange(opName, opData)) {
+          throw { code: 'BLOCKED_AUTHORITY_CHANGE', message: 'Fire Hive Login never signs authority changes — use your owner key from KeePassXC' }
+        }
+        const opAuth = requiredAuthority(opName, opData)
+        if (opAuth === 'unknown') throw { code: 'UNKNOWN_AUTHORITY', message: `cannot establish which key "${opName}" needs — refusing` }
+        if (opAuth !== 'posting') {
+          throw { code: 'ROLE_MISMATCH', message: `broadcast is posting-key only: operation "${opName}" requires the ${opAuth} key` }
+        }
+        if (!reqUser) opData = fillEmptyOpAccount(opName, opData, keys.username)
+        const signerCheck = validateOpSigner(opName, opData, keys.username)
+        if (!signerCheck.ok) throw { code: 'SIGNER_MISMATCH', message: signerCheck.reason }
+        const decision = classify(opName, opData, 'posting', keys.username)
+        if (decision.prompt) {
+          needsPrompt = true
+          if (!promptReason) promptReason = decision.reason
+        }
+        normalizedOps.push([opName, opData])
+      }
+
+      if (needsPrompt) {
+        const confirmOp = normalizedOps.length === 1
+          ? normalizedOps[0]
+          : ['broadcast', { account: keys.username, operations: normalizedOps }]
+        const summary = summarizeTx(normalizedOps, keys.username, 'Broadcast')
+        const d = await askConfirm(confirmOp, promptReason, sender.tab.id, origin, null, summary)
+        if (!d.approved) throw { code: 'USER_DENIED', message: `user denied the operation (${d.why})` }
+        if (d.vaultRev !== vaultRevision) throw { code: 'STALE_REQUEST', message: 'keys changed while the prompt was open — request cancelled' }
+      } else {
+        await ensureOriginConnected(origin, keys.username, sender.tab.id, 'broadcast (posting ops)')
+      }
+      const fresh = await loadKeys()
+      if (fresh.username !== keys.username || !fresh.posting) throw { code: 'MISSING_KEY', message: 'keys changed during approval' }
+      const result = await signBroadcastOps(normalizedOps, fresh.posting)
       return { result, username: fresh.username }
     }
   }

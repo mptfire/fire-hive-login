@@ -148,7 +148,7 @@ function boot(code, indexedDB, options = {}) {
   };
 }
 
-function mountPage(worker, existingProvider = undefined) {
+function mountPage(worker, existingProvider = undefined, relayOverride = undefined) {
   const docListeners = new Map();
   const winListeners = new Map();
   const attrs = {};
@@ -197,7 +197,7 @@ function mountPage(worker, existingProvider = undefined) {
     chrome: {
       runtime: {
         lastError: null,
-        sendMessage: (msg, cb) => worker.call(msg, relay).then(cb),
+        sendMessage: (msg, cb) => worker.call(msg, relayOverride || relay).then(cb),
       },
     },
   }));
@@ -235,7 +235,7 @@ async function main() {
 
   // ---- status carries public metadata + build identity ----
   const st = await W({ type: 'FHL_STATUS' });
-  check('STATUS returns buildId + protocol', typeof st.buildId === 'string' && st.buildId.startsWith('0.2.2+') && st.protocol === '2', `${st.buildId}/${st.protocol}`);
+  check('STATUS returns buildId + protocol', typeof st.buildId === 'string' && st.buildId.startsWith('0.3.0+') && st.protocol === '2', `${st.buildId}/${st.protocol}`);
   check('STATUS detects corrupt IDB wrapKey as unreadable', st.state === 'unreadable');
   check('STATUS legacy distinguishes marker vs ciphertext', st.legacy && st.legacy.ciphertext === true, JSON.stringify(st.legacy));
 
@@ -470,6 +470,74 @@ async function main() {
   };
   const signTxMulti = await callBridge('requestSignTx', fixture.name, multiActiveTx, 'Active');
   check('bridge requestSignTx multi-op active always prompts', signTxMulti.success === false && signTxMulti.error === 'USER_DENIED');
+
+  // 10b. Scoped requestBroadcast (v0.3.0): posting-authority ops only, one tx per call.
+  H.setConfirmMode('close');
+  const countBeforeBroadcast = H.broadcasts.length;
+  const bcComment = await callBridge('requestBroadcast', fixture.name, [
+    ['comment', { parent_author: '', parent_permlink: 'hive-123', author: fixture.name, permlink: 'bc-post', title: 'Hi', body: 'via broadcast', json_metadata: '{}' }],
+  ], 'Posting');
+  const lastBc = H.broadcasts[H.broadcasts.length - 1];
+  check('bridge requestBroadcast single comment broadcasts silently on connected site',
+    bcComment.success === true && bcComment.error === null && typeof bcComment.result.id === 'string' && bcComment.result.id.length === 40 &&
+    H.broadcasts.length === countBeforeBroadcast + 1 && lastBc.trx.operations.length === 1 &&
+    lastBc.trx.operations[0][0] === 'comment' && lastBc.trx.operations[0][1].author === fixture.name);
+
+  const bcBundle = await callBridge('requestBroadcast', fixture.name, [
+    ['comment', { parent_author: '', parent_permlink: 'hive-123', author: fixture.name, permlink: 'bc-post-2', title: 'Hi 2', body: 'bundled', json_metadata: '{}' }],
+    ['comment_options', { author: fixture.name, permlink: 'bc-post-2', max_accepted_payout: '1000000.000 HBD', percent_hbd: 10000, allow_votes: true, allow_curation_rewards: true, extensions: [] }],
+  ], 'Posting');
+  const lastBundle = H.broadcasts[H.broadcasts.length - 1];
+  check('bridge requestBroadcast comment+comment_options bundle lands as ONE tx',
+    bcBundle.success === true && H.broadcasts.length === countBeforeBroadcast + 2 &&
+    lastBundle.trx.operations.length === 2 && lastBundle.trx.operations[0][0] === 'comment' &&
+    lastBundle.trx.operations[1][0] === 'comment_options');
+
+  const bcTransfer = await callBridge('requestBroadcast', fixture.name, [
+    ['transfer', { from: fixture.name, to: 'bob', amount: '1.000 HIVE', memo: '' }],
+  ], 'Posting');
+  check('bridge requestBroadcast refuses active transfer op (posting-only invariant)',
+    bcTransfer.success === false && bcTransfer.error === 'ROLE_MISMATCH' && H.broadcasts.length === countBeforeBroadcast + 2);
+
+  const bcActiveCj = await callBridge('requestBroadcast', fixture.name, [
+    ['custom_json', { id: 'ssc-mainnet-hive', required_auths: [fixture.name], required_posting_auths: [], json: '{}' }],
+  ], 'Active');
+  check('bridge requestBroadcast refuses active custom_json (required_auths)',
+    bcActiveCj.success === false && bcActiveCj.error === 'ROLE_MISMATCH');
+
+  const bcAuth = await callBridge('requestBroadcast', fixture.name, [
+    ['account_update', { account: fixture.name, active: { weight_threshold: 1, account_auths: [], key_auths: [] }, memo_key: fixture.memo_key, json_metadata: '{}' }],
+  ], 'Posting');
+  check('bridge requestBroadcast blocks authority changes',
+    bcAuth.success === false && bcAuth.error === 'BLOCKED_AUTHORITY_CHANGE');
+
+  const bcForeign = await callBridge('requestBroadcast', null, [
+    ['vote', { voter: 'mallory', author: 'bob', permlink: 'hi', weight: 1000 }],
+  ], 'Posting');
+  check('bridge requestBroadcast rejects foreign op signer',
+    bcForeign.success === false && bcForeign.error === 'SIGNER_MISMATCH');
+
+  const bcBadShape = await callBridge('requestBroadcast', fixture.name, [], 'Posting');
+  check('bridge requestBroadcast empty ops array rejected client-side',
+    bcBadShape.success === false && bcBadShape.error === 'invalid_request' && H.broadcasts.length === countBeforeBroadcast + 2);
+
+  // Unconnected origin: broadcast follows the same Connect-site flow as silent ops
+  const relayBlog = { id: runtimeId, url: 'https://blog.example.test/', tab: { id: 71, url: 'https://blog.example.test/', windowId: 41 } };
+  const pageBlog = mountPage(H, undefined, relayBlog);
+  H.setConfirmMode('approve');
+  const bcConnect = await pageBlog.callBridge('requestBroadcast', fixture.name, [
+    ['vote', { voter: fixture.name, author: 'alice', permlink: 'p', weight: 1000 }],
+  ], 'Posting');
+  check('bridge requestBroadcast on unconnected site prompts Connect and works on approve',
+    bcConnect.success === true && H.windows._lastConfirmDetails && H.windows._lastConfirmDetails.kind === 'connect');
+  H.setConfirmMode('deny');
+  await W({ type: 'FHL_REMOVE_ORIGIN', origin: 'https://blog.example.test' }, internal);
+  const bcConnectDeny = await pageBlog.callBridge('requestBroadcast', fixture.name, [
+    ['vote', { voter: fixture.name, author: 'alice', permlink: 'p2', weight: 1000 }],
+  ], 'Posting');
+  check('bridge requestBroadcast on unconnected site fails closed on deny',
+    bcConnectDeny.success === false && bcConnectDeny.error === 'USER_DENIED');
+  await W({ type: 'FHL_REMOVE_ORIGIN', origin: 'https://blog.example.test' }, internal);
 
   // 11. Log out / pause signing + log back in (survives worker restart)
   const loStatus = await W({ type: 'FHL_LOGOUT' });
